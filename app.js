@@ -4,7 +4,7 @@
 
 var API = "https://script.google.com/macros/s/AKfycbzAkYvribFlApbHqBOiaGaVHxwnK7ESfJmQK7wHJK_Nh0BKr-eNC13BlJvpx80DYxl7/exec";
 var $ = function(id){ return document.getElementById(id); };
-var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", soaCustomer:"all" };
+var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordMonth:"all", soaCustomer:"all" };
 
 /* ---------- formatting ---------- */
 function num(v){
@@ -123,8 +123,9 @@ function renderOrders(){
   var q=($("ordSearch").value||"").toLowerCase();
   var rows=state.orders.filter(function(o){
     if(state.tab!=="all" && o.tab!==state.tab) return false;
+    if(state.ordMonth!=="all" && (o.date||"").slice(0,7)!==state.ordMonth) return false;
     return !q || o.customer.toLowerCase().indexOf(q)>=0 || o.product.toLowerCase().indexOf(q)>=0;
-  }).slice().reverse();
+  }).sort(function(x,y){ return (x.date||"").localeCompare(y.date||"") || x.row-y.row; }).reverse();
   var html="",tot=0;
   rows.forEach(function(o){
     tot+=o.total;
@@ -344,6 +345,24 @@ function boot(){
     sel.innerHTML='<option value="all">All sheet tabs</option>'+
       tabs.map(function(t){ return '<option value="'+esc(t)+'">'+esc(t)+'</option>'; }).join('');
   }
+  var months=[];
+  state.orders.forEach(function(o){
+    var m=(o.date||"").slice(0,7);
+    if(m && months.indexOf(m)<0) months.push(m);
+  });
+  months.sort().reverse();
+  var msel=$("ordMonth");
+  if(msel){
+    var keep = state.ordMonth;
+    if(keep!=="all" && months.indexOf(keep)<0) keep = months[0] || "all";
+    if(state.ordMonth==="all" && !state.__monthInit) keep = "all";
+    state.ordMonth = keep;
+    msel.innerHTML='<option value="all">All months</option>'+
+      months.map(function(m){
+        return '<option value="'+m+'"'+(m===keep?" selected":"")+'>'+esc(labelFor(m,"month"))+'</option>';
+      }).join('');
+    state.__monthInit = true;
+  }
   initForm();
   render();
 }
@@ -369,6 +388,7 @@ document.addEventListener("DOMContentLoaded",function(){
   });
   $("ordSearch").addEventListener("input",renderOrders);
   $("ordTab").addEventListener("change",function(){ state.tab=this.value; renderOrders(); });
+  $("ordMonth").addEventListener("change",function(){ state.ordMonth=this.value; renderOrders(); });
 
   // paid checkbox / mode select (orders + SOA tables)
   document.addEventListener("change",function(ev){
