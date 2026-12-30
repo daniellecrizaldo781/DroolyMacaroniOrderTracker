@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 
-var API = "https://script.google.com/macros/s/AKfycby99mHLpv84EjVKk2lzJ-B6Oxkl3jzbKE_r6x9ndiYSOIhhDGBFllnstV83W-bIVsao/exec";
+var API = "https://script.google.com/macros/s/AKfycbw1znSDCln43zzTKCZfzfKryrRTYym1K9GduAGXoVUBHyg-NnBLLdLySK37YSfQYMQ/exec";
 var $ = function(id){ return document.getElementById(id); };
 var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordPeriod:"all", ordPeriodVal:"all", soaCustomer:"all", soaPay:"all", edits:{}, recentDeletes:{} };
 
