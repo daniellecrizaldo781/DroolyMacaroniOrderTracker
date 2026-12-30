@@ -264,12 +264,9 @@ function modeOptions(selected){
   return out;
 }
 function renderOrders(){
-  var q=($("ordSearch").value||"").toLowerCase();
-  var rows=state.orders.filter(function(o){
-
-    if(!inOrderPeriod(o)) return false;
-    return !q || o.customer.toLowerCase().indexOf(q)>=0 || o.product.toLowerCase().indexOf(q)>=0;
-  }).sort(function(x,y){ return (x.date||"").localeCompare(y.date||"") || x.row-y.row; }).reverse();
+  var rows=state.orders.filter(function(o){ return inOrderPeriod(o); })
+    .sort(function(x,y){ return (x.date||"").localeCompare(y.date||"") || x.row-y.row; })
+    .reverse();
   var html="",tot=0,rem=0;
   rows.forEach(function(o){
     tot+=o.total; rem+=remainingOf(o);
@@ -772,7 +769,6 @@ document.addEventListener("DOMContentLoaded",function(){
       renderOverview();
     });
   });
-  $("ordSearch").addEventListener("input",renderOrders);
   $("ordChips").addEventListener("click",function(ev){
     var chip = ev.target.closest(".chip");
     if(!chip || !chip.dataset.p) return;
