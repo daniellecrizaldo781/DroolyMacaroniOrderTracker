@@ -102,7 +102,7 @@ def header_map(row):
         "product": ("product", "product name"), "price": ("price", "reseller price", "unit price"),
         "qty": ("quantity", "qty"), "total": ("total cost", "total", "amount"),
         "paid": ("payment status", "paid", "paid?"), "mode": ("mode of payment", "mod", "payment mode"),
-        "address": ("address",), "date2": (),
+        "address": ("address",), "remarks": ("remarks","remark","notes","note","comments"),
     }
     m = {}
     for col, val in row.items():
@@ -179,6 +179,7 @@ def main():
                 "price": round(price, 2), "qty": qty, "total": round(total, 2),
                 "paid": to_bool(d.get(hm["paid"])) if "paid" in hm else False,
                 "mode": mode, "fulfillment": fulfill,
+                "remarks": (d.get(hm["remarks"]) or "").strip() if "remarks" in hm else "",
                 "tab": name, "tabMonth": tab_month, "priced": priced,
                 "address": (d.get(hm["address"]) or "").strip() if "address" in hm else "",
             })

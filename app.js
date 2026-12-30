@@ -35,7 +35,7 @@ function loadOrders(){
     return {
       row:o.row||0, date:o.date||"", customer:o.customer||"", product:o.product||"",
       price:num(o.price), qty:num(o.qty), total:num(o.total),
-      paid: !!o.paid, mode:o.mode||"", tab:o.tab||"", priced:o.priced!==false
+      paid: !!o.paid, mode:o.mode||"", remarks:o.remarks||"", tab:o.tab||"", priced:o.priced!==false
     };
   });
 }
@@ -137,10 +137,11 @@ function renderOrders(){
       '<td class="n">'+o.qty+'</td><td class="n">'+peso(o.total)+'</td>'+
       '<td><input type="checkbox" class="paidbox" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'"'+(o.paid?" checked":"")+'></td>'+
       '<td><select class="modesel" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'">'+modeOptions(o.mode)+'</select></td>'+
+      '<td><input type="text" class="reminput" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" value="'+esc(o.remarks)+'" placeholder="add note…"></td>'+
       '</tr>';
   });
-  html+='<tr class="totalrow"><td colspan="6">Total — '+rows.length+' orders</td><td class="n">'+peso(tot)+'</td><td colspan="2"></td></tr>';
-  if(!rows.length) html='<tr><td colspan="9" class="sub">No orders found.</td></tr>';
+  html+='<tr class="totalrow"><td colspan="6">Total — '+rows.length+' orders</td><td class="n">'+peso(tot)+'</td><td colspan="3"></td></tr>';
+  if(!rows.length) html='<tr><td colspan="10" class="sub">No orders found.</td></tr>';
   $("ordTable").querySelector("tbody").innerHTML=html;
 }
 
@@ -182,19 +183,23 @@ function renderSOA(){
     var items=Object.keys(d.items).sort().map(function(p){ return d.items[p]+"× "+esc(p); }).join(" · ");
     var meta=[d.orders+" orders", items];
     if(Object.keys(d.modes).length) meta.push("pays via "+Object.keys(d.modes).join("/"));
+    var notes=[];
+    state.orders.forEach(function(o){ if(o.customer===c && o.remarks && notes.indexOf(o.remarks)<0) notes.push(o.remarks); });
+    if(notes.length) meta.push("📝 "+notes.join(" · "));
     html+='<div class="soa"><div class="soa-head">'+
       '<span class="avatar">'+esc(c.slice(0,1).toUpperCase())+'</span>'+
       '<span><div class="soa-name">'+esc(c)+'</div><div class="soa-meta">'+meta.filter(Boolean).join(" · ")+'</div></span>'+
       '<span class="soa-sum"><span class="v">'+peso(d.unpaidAmt)+'</span><br><span class="l">'+
       (d.unpaid ? d.unpaid+" unpaid order"+(d.unpaid>1?"s":"") : "fully paid")+' · total '+peso(d.sales)+'</span></span></div>';
     if(d.unpaid){
-      html+='<div class="soa-body"><table class="pretty"><thead><tr><th>Date</th><th>Sheet tab</th><th>Product</th><th class="n">Qty</th><th class="n">Amount</th><th>Paid</th><th>Mode of Payment</th></tr></thead><tbody>';
+      html+='<div class="soa-body"><table class="pretty"><thead><tr><th>Date</th><th>Sheet tab</th><th>Product</th><th class="n">Qty</th><th class="n">Amount</th><th>Paid</th><th>Mode of Payment</th><th>Remarks</th></tr></thead><tbody>';
       state.orders.forEach(function(o){
         if(o.customer===c && !o.paid){
           html+='<tr><td>'+fmtDate(o.date)+'</td><td class="tabcell">'+esc(o.tab)+'</td><td>'+esc(o.product)+'</td>'+
             '<td class="n">'+o.qty+'</td><td class="n">'+peso(o.total)+'</td>'+
             '<td><input type="checkbox" class="paidbox" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'"></td>'+
-            '<td><select class="modesel" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'">'+modeOptions(o.mode)+'</select></td></tr>';
+            '<td><select class="modesel" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'">'+modeOptions(o.mode)+'</select></td>'+
+            '<td><input type="text" class="reminput" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" value="'+esc(o.remarks)+'" placeholder="add note…"></td></tr>';
         }
       });
       html+='</tbody></table></div>';
@@ -210,7 +215,7 @@ function saveRowChange(tab, row, patch, ctrl){
   if(!API){ return; }
   if(ctrl){ ctrl.disabled=true; ctrl.classList.add("saving"); }
   fetch(API,{method:"POST",body:new URLSearchParams({payload:JSON.stringify({
-    action:"update", tab:tab, row:row, paid:patch.paid, mode:patch.mode
+    action:"update", tab:tab, row:row, paid:patch.paid, mode:patch.mode, remarks:patch.remarks
   })})})
     .then(function(r){ return r.text(); })
     .then(function(t){
@@ -224,6 +229,7 @@ function saveRowChange(tab, row, patch, ctrl){
             o.paid = (j.paid===true || pv==="TRUE" || pv==="1");
           }
           if(typeof patch.mode!=="undefined") o.mode = j.mode||"";
+          if(typeof patch.remarks!=="undefined") o.remarks = j.remarks||"";
         }
       });
       toast("Saved to sheet");
@@ -305,7 +311,7 @@ function initForm(){
       action:"append",
       date:$("fDate").value, customer:customer, product:product,
       price:num($("fPrice").value), qty:num($("fQty").value),
-      paid:$("fPaid").checked, mode:$("fMode").value.trim()
+      paid:$("fPaid").checked, mode:$("fMode").value.trim(), remarks:($("fRemarks")||{}).value||""
     };
     $("addBtn").disabled=true; showMsg("Saving…",false);
     fetch(API,{method:"POST",body:new URLSearchParams({payload:JSON.stringify(payload)})})
@@ -317,6 +323,7 @@ function initForm(){
           $("addForm").reset();
           $("fDate").value=todayISO();
           $("fQty").value=1;
+          if($("fRemarks")) $("fRemarks").value="";
           $("fPrice").value=""; $("fPrice").readOnly=true; $("fPrice").classList.add("locked");
           $("fPriceNote").textContent="fixed reseller price";
           updateTotal();
@@ -397,6 +404,8 @@ document.addEventListener("DOMContentLoaded",function(){
       saveRowChange(t.dataset.tab, +t.dataset.row, {paid:!!t.checked}, t);
     }else if(t.classList.contains("modesel")){
       saveRowChange(t.dataset.tab, +t.dataset.row, {mode:t.value}, t);
+    }else if(t.classList.contains("reminput")){
+      saveRowChange(t.dataset.tab, +t.dataset.row, {remarks:t.value}, t);
     }
   });
 

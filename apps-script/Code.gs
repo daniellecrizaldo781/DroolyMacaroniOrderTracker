@@ -1,5 +1,5 @@
 /**
- * Drooly Macaroni Order Tracker — Apps Script backend (v4).
+ * Drooly Macaroni Order Tracker — Apps Script backend (v5 — adds Remarks).
  *
  * Two actions, both POSTed as  payload={"action":"...", ...} :
  *   append : add a new order row            {action, date, customer, product, price, qty, paid, mode}
@@ -8,7 +8,7 @@
  * Deploy: Deploy -> Manage deployments -> pencil -> Version: New version -> Deploy (SAME /exec URL)
  */
 
-var SCRIPT_VERSION = 4;
+var SCRIPT_VERSION = 5;
 var MONTH_NAMES = ["january","february","march","april","may","june","july","august","september","october","november","december"];
 
 function doGet(e){
@@ -55,12 +55,16 @@ function updateRow(o){
   if(typeof o.mode !== "undefined"){
     sheet.getRange(row, C.mode).setValue(String(o.mode||"").trim());
   }
+  if(typeof o.remarks !== "undefined" && C.remarks > 0){
+    sheet.getRange(row, C.remarks).setValue(String(o.remarks||"").trim());
+  }
   SpreadsheetApp.flush();
 
   return out({
     ok:true, action:"update", row:row, sheet:sheet.getName(),
     paid: String(sheet.getRange(row, C.paid).getValue()).trim(),
     mode: String(sheet.getRange(row, C.mode).getValue()).trim(),
+    remarks: C.remarks > 0 ? String(sheet.getRange(row, C.remarks).getValue()).trim() : "",
     v:SCRIPT_VERSION
   });
 }
@@ -74,6 +78,7 @@ function appendRow(o){
   var sheet = info.sheet, header = info.header, headerRow = info.headerRow;
   var C = columnMap(header);
   for(var k in C){
+    if(k === "remarks") continue;   // optional column
     if(C[k] === -1) return out({ok:false, error:"Header row (row "+headerRow+") has no '"+k+"' column.", v:SCRIPT_VERSION});
   }
 
@@ -96,7 +101,7 @@ function appendRow(o){
 
   repairValidation(ss, sheet, target, C);
 
-  var width = Math.max(header.length, 8);
+  var width = Math.max(header.length, 9);
   var row = [];
   for(var c=0;c<width;c++) row.push("");
   row[C.date-1]     = date;
@@ -107,6 +112,7 @@ function appendRow(o){
   row[C.total-1]    = total;
   row[C.paid-1]     = paid;
   row[C.mode-1]     = String(o.mode||"").trim();
+  if(C.remarks > 0) row[C.remarks-1] = String(o.remarks||"").trim();
   sheet.getRange(target, 1, 1, width).setValues([row]);
   SpreadsheetApp.flush();
 
@@ -137,7 +143,8 @@ function columnMap(header){
   return {
     date: colOf("Date"), customer: colOf("Customer"), product: colOf("Product"),
     price: colOf("Price"), qty: colOf("Quantity"), total: colOf("Total Cost"),
-    paid: colOf("Payment Status"), mode: colOf("Mode of Payment")
+    paid: colOf("Payment Status"), mode: colOf("Mode of Payment"),
+    remarks: colOf("Remarks")
   };
 }
 
