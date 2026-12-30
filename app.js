@@ -357,6 +357,9 @@ function renderSOA(){
     var mine = state.orders.filter(function(o){ return o.customer===c && payMatch(o); })
       .sort(function(a,b){ return (a.date||"").localeCompare(b.date||"") || a.row-b.row; });
 
+    var openCount = custOrders.filter(function(o){ return remainingOf(o) > 0.005; }).length;
+    var custRemain = custOrders.reduce(function(s2,o){ return s2 + remainingOf(o); },0);
+
     html+='<div class="soa"><div class="soa-head">'+
       '<span class="avatar">'+esc(c.slice(0,1).toUpperCase())+'</span>'+
       '<span><div class="soa-name">'+esc(c)+'</div><div class="soa-meta">'+meta.filter(Boolean).join(" · ")+'</div></span>'+
@@ -365,6 +368,18 @@ function renderSOA(){
         '<span class="m rem"><span class="l">Remaining</span><br><span class="v">'+peso(d.remaining)+'</span></span>'+
         '<span class="m"><span class="l">Total</span><br><span class="v">'+peso(d.sales)+'</span></span>'+
       '</span></div>';
+
+    if(custRemain > 0.005){
+      html+='<div class="soa-cmp">'+
+        '<b>Record a payment</b>'+
+        '<input type="number" class="cmpAmt" data-cust="'+esc(c)+'" step="0.01" min="0" placeholder="Amount ₱">'+
+        '<button type="button" class="quickbtn cmpFull" data-cust="'+esc(c)+'">Full balance '+peso(custRemain)+'</button>'+
+        '<select class="cmpMode">'+modeOptions("").replace('<option value="">—</option>','<option value="">Payment type</option>')+'</select>'+
+        '<button type="button" class="btn btn-primary cmpApply" data-cust="'+esc(c)+'">Apply to balance</button>'+
+        '<span class="sub cmpMsg" data-cust="'+esc(c)+'"></span>'+
+        '<span class="sub" style="margin-left:auto">spread over '+openCount+' open order'+(openCount===1?"":"s")+', oldest first</span>'+
+      '</div>';
+    }
 
     if(mine.length){
       // group by date so every order from the same day sits together under one subtotal
@@ -460,6 +475,75 @@ function toast(msg, isErr){
   el.className="toast show"+(isErr?" err":"");
   clearTimeout(toastTimer);
   toastTimer=setTimeout(function(){ el.className="toast"; }, 2200);
+}
+
+/* ---------- apply one payment across a customer's whole balance ---------- */
+function customerRemaining(customer){
+  return state.orders.filter(function(o){ return o.customer===customer; })
+    .reduce(function(s2,o){ return s2 + remainingOf(o); }, 0);
+}
+
+function applyCustomerPayment(customer, amount, mode, btn, msgEl){
+  if(!API) return;
+  amount = num(amount);
+  if(amount <= 0){ if(msgEl) msgEl.textContent = "Enter an amount greater than zero."; return; }
+  var total = customerRemaining(customer);
+  if(amount > total + 0.005){
+    if(!confirm("That is more than the "+customer+" balance of "+peso(total)+".\nApply only "+peso(total)+"?")) return;
+    amount = total;
+  }
+  if(btn){ btn.disabled = true; btn.classList.add("saving"); }
+  if(msgEl) msgEl.textContent = "Saving…";
+
+  function done(j){
+    if(btn){ btn.disabled = false; btn.classList.remove("saving"); }
+    if(!j || !j.ok){ if(msgEl) msgEl.textContent = "✗ " + (j && j.error ? j.error : "Could not apply payment"); return; }
+    toast("Payment of "+peso(amount)+" applied");
+    liveLoad();
+    setTimeout(function(){ render(); }, 600);
+  }
+
+  // preferred path: one server call that spreads it oldest-first
+  fetch(API,{method:"POST",body:new URLSearchParams({payload:JSON.stringify({
+    action:"payCustomer", customer:customer, amount:amount, mode:mode
+  })})})
+    .then(function(r){ return r.text(); })
+    .then(function(txt){
+      var j=null; try{ j=JSON.parse(txt); }catch(e){}
+      // old script version does not know this action -> allocate on the client instead
+      if(!j || !j.ok && /Customer and product are required/i.test(j && j.error || "")){
+        return applyCustomerPaymentFallback(customer, amount, mode, done, msgEl);
+      }
+      done(j);
+    })
+    .catch(function(){ applyCustomerPaymentFallback(customer, amount, mode, done, msgEl); });
+}
+
+/** Fallback: write each order one by one (works with an older Apps Script). */
+function applyCustomerPaymentFallback(customer, amount, mode, done, msgEl){
+  var open = state.orders
+    .filter(function(o){ return o.customer===customer && remainingOf(o) > 0.005; })
+    .sort(function(a,b){ return (a.date||"").localeCompare(b.date||"") || a.row-b.row; });
+  var left = amount, i = 0;
+
+  function step(){
+    if(left <= 0.005 || i >= open.length){ done({ok:true}); return; }
+    var o = open[i++];
+    var take = Math.min(remainingOf(o), left);
+    if(msgEl) msgEl.textContent = "Saving… "+i+" of "+open.length;
+    fetch(API,{method:"POST",body:new URLSearchParams({payload:JSON.stringify({
+      action:"update", tab:o.tab, row:o.row, customer:o.customer,
+      paidAmount:num(o.amountPaid)+take, mode:mode
+    })})})
+      .then(function(r){ return r.text(); })
+      .then(function(txt){
+        var j=null; try{ j=JSON.parse(txt); }catch(e){}
+        if(j && j.ok){ left -= take; o.amountPaid = num(j.amountPaid); o.paid = String(j.paid).toUpperCase()==="TRUE"; }
+        step();
+      })
+      .catch(function(){ done({ok:false, error:"Network error"}); });
+  }
+  step();
 }
 
 /* ---------- delete an order ---------- */
@@ -738,6 +822,19 @@ document.addEventListener("DOMContentLoaded",function(){
   });
 
   document.addEventListener("click",function(ev){
+    var apply = ev.target.closest(".cmpApply");
+    if(apply){
+      var card = apply.closest(".soa");
+      var amtEl = card.querySelector(".cmpAmt"), modeEl = card.querySelector(".cmpMode"), msgEl = card.querySelector(".cmpMsg");
+      applyCustomerPayment(apply.dataset.cust, amtEl.value, modeEl.value, apply, msgEl);
+      return;
+    }
+    var full = ev.target.closest(".cmpFull");
+    if(full){
+      var card2 = full.closest(".soa");
+      card2.querySelector(".cmpAmt").value = customerRemaining(full.dataset.cust);
+      return;
+    }
     var btn=ev.target.closest(".delbtn");
     if(btn) deleteOrder(btn.dataset.tab, +btn.dataset.row, btn.dataset.cust, btn);
   });

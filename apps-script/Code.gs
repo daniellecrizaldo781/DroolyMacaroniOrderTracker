@@ -1,5 +1,5 @@
 /**
- * Drooly Macaroni Order Tracker — Apps Script backend (v9 — partial payments).
+ * Drooly Macaroni Order Tracker — Apps Script backend (v10 — pay a whole customer balance).
  *
  * v8 adds a live data feed (JSONP) so the page shows sheet edits/deletes in seconds.
  *
@@ -20,7 +20,7 @@
  * Deploy: Deploy -> Manage deployments -> pencil -> Version: New version -> Deploy (SAME /exec URL)
  */
 
-var SCRIPT_VERSION = 9;
+var SCRIPT_VERSION = 10;
 var MONTH_NAMES = ["january","february","march","april","may","june","july","august","september","october","november","december"];
 
 function doGet(e){
@@ -108,6 +108,7 @@ function doPost(e){
     if(action === "update") return updateRow(o);
     if(action === "delete") return deleteRow(o);
     if(action === "repair") return repairSheet(o);
+    if(action === "payCustomer") return payCustomer(o);
     return appendRow(o);
   }catch(err){
     return out({ok:false, error:String(err && err.message || err), v:SCRIPT_VERSION});
@@ -225,6 +226,53 @@ function updateRow(o){
     mode: String(sheet.getRange(row, C.mode).getValue()).trim(),
     remarks: C.remarks > 0 ? String(sheet.getRange(row, C.remarks).getValue()).trim() : "",
     v:SCRIPT_VERSION
+  });
+}
+
+/* ---------- apply one payment across a whole customer balance (oldest order first) ---------- */
+function payCustomer(o){
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var info = locate();
+  if(!info.sheet) return out({ok:false, error:"No order tab found.", v:SCRIPT_VERSION});
+
+  var sheet = info.sheet, headerRow = info.headerRow, C = columnMap(info.header);
+  if(C.amountPaid === -1) C.amountPaid = ensureAmountPaidColumn(sheet, headerRow);
+
+  var customer = String(o.customer||"").trim();
+  var amount = Number(o.amount)||0;
+  if(!customer) return out({ok:false, error:"Customer is required.", v:SCRIPT_VERSION});
+  if(amount <= 0) return out({ok:false, error:"Enter an amount greater than zero.", v:SCRIPT_VERSION});
+
+  var last = sheet.getLastRow();
+  var open = [];
+  for(var r = headerRow + 1; r <= last; r++){
+    if(String(sheet.getRange(r, C.customer).getValue()).trim() !== customer) continue;
+    var total = totalOf(sheet, r, C);
+    var paid  = C.amountPaid > 0 ? (Number(sheet.getRange(r, C.amountPaid).getValue())||0) : 0;
+    if(total - paid <= 0.005) continue;
+    open.push({row:r, total:total, paid:paid, date:new Date(sheet.getRange(r, C.date).getValue()).getTime()||0});
+  }
+  if(!open.length) return out({ok:false, error:"Nothing outstanding for " + customer + ".", v:SCRIPT_VERSION});
+
+  open.sort(function(a,b){ return (a.date-b.date) || (a.row-b.row); });   // oldest first
+
+  var left = amount, touched = [];
+  for(var i=0;i<open.length && left > 0.005;i++){
+    var it = open[i];
+    var rem = Math.max(0, it.total - it.paid);
+    var take = Math.min(rem, left);
+    setAmountPaid(sheet, it.row, C, it.paid + take);
+    if(C.mode > 0 && o.mode) sheet.getRange(it.row, C.mode).setValue(String(o.mode).trim());
+    touched.push({row:it.row, applied:Math.round(take*100)/100});
+    left -= take;
+  }
+  SpreadsheetApp.flush();
+
+  return out({
+    ok:true, action:"payCustomer", customer:customer,
+    applied: Math.round((amount-left)*100)/100,
+    unapplied: Math.round(left*100)/100,
+    rows: touched, sheet:sheet.getName(), v:SCRIPT_VERSION
   });
 }
 
