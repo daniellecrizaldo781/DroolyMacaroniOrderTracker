@@ -178,6 +178,14 @@ function payCell(o){
     '<span class="payamt">'+amt+'</span></span>';
 }
 
+function balanceCell(o){
+  var paid = Math.min(num(o.amountPaid), num(o.total));
+  var rem = remainingOf(o);
+  if(paid <= 0) return peso(rem);
+  if(rem <= 0.005) return '<b>₱0.00</b><div class="payamt">of '+peso(o.total)+' · settled</div>';
+  return '<b>'+peso(rem)+'</b><div class="payamt">of '+peso(o.total)+' · '+peso(paid)+' paid</div>';
+}
+
 function kpiCard(lab,val,note){
   return '<div class="kpi"><div class="lab">'+lab+'</div><div class="val">'+val+'</div><div class="note">'+(note||"")+'</div></div>';
 }
@@ -262,22 +270,23 @@ function renderOrders(){
     if(!inOrderPeriod(o)) return false;
     return !q || o.customer.toLowerCase().indexOf(q)>=0 || o.product.toLowerCase().indexOf(q)>=0;
   }).sort(function(x,y){ return (x.date||"").localeCompare(y.date||"") || x.row-y.row; }).reverse();
-  var html="",tot=0;
+  var html="",tot=0,rem=0;
   rows.forEach(function(o){
-    tot+=o.total;
+    tot+=o.total; rem+=remainingOf(o);
     html+='<tr data-row="'+o.row+'">'+
       '<td>'+fmtDate(o.date)+'</td>'+
       '<td class="tabcell">'+esc(o.tab)+'</td>'+
       '<td><b>'+esc(o.customer)+'</b></td><td>'+esc(o.product)+'</td>'+
       '<td class="n">'+(o.priced?peso(o.price):'<span class="muted">no price</span>')+'</td>'+
-      '<td class="n">'+o.qty+'</td><td class="n">'+peso(o.total)+'</td>'+
+      '<td class="n">'+o.qty+'</td><td class="n">'+balanceCell(o)+'</td>'+
       '<td>'+payCell(o)+'</td>'+
       '<td><select class="modesel" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'">'+modeOptions(o.mode)+'</select></td>'+
       '<td><input type="text" class="reminput" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" value="'+esc(o.remarks)+'" placeholder="add note…"></td>'+
       '<td><button type="button" class="delbtn" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" data-cust="'+esc(o.customer)+'" title="Delete this order">🗑</button></td>'+
       '</tr>';
   });
-  html+='<tr class="totalrow"><td colspan="6">Total — '+rows.length+' order'+(rows.length===1?"":"s")+'</td><td class="n">'+peso(tot)+'</td><td colspan="4"></td></tr>';
+  html+='<tr class="totalrow"><td colspan="6">Outstanding — '+rows.length+' order'+(rows.length===1?"":"s")+
+    ' <span class="payamt">billed '+peso(tot)+'</span></td><td class="n">'+peso(rem)+'</td><td colspan="4"></td></tr>';
   if(!rows.length) html='<tr><td colspan="11" class="sub">No orders found.</td></tr>';
   $("ordTable").querySelector("tbody").innerHTML=html;
 }
@@ -365,15 +374,16 @@ function renderSOA(){
         groups[groups.length-1].items.push(o);
       });
       html+='<div class="soa-body"><table class="pretty"><thead><tr>'+
-        '<th>Product</th><th class="n">Qty</th><th class="n">Amount</th><th class="n">Amount Paid</th><th>Status</th><th>Mode of Payment</th><th>Remarks</th>'+
+        '<th>Product</th><th class="n">Qty</th><th class="n">Balance</th><th class="n">Amount Paid</th><th>Status</th><th>Mode of Payment</th><th>Remarks</th>'+
         '</tr></thead><tbody>';
       groups.forEach(function(g){
         var sub=g.items.reduce(function(s,o){ return s+o.total; },0);
         var gpaid = g.items.reduce(function(s2,o){ return s2 + Math.min(num(o.amountPaid), num(o.total)); },0);
+        var grem  = g.items.reduce(function(s2,o){ return s2 + remainingOf(o); },0);
         html+='<tr class="tgroup"><td colspan="2"><b>'+fmtDate(g.date)+'</b> <span class="sub">· '+g.items.length+' order'+(g.items.length>1?"s":"")+'</span></td>'+
-          '<td class="n">'+peso(sub)+'</td><td class="n">'+peso(gpaid)+'</td><td colspan="3"></td></tr>';
+          '<td class="n">'+peso(grem)+'<div class="payamt">of '+peso(sub)+'</div></td><td class="n">'+peso(gpaid)+'</td><td colspan="3"></td></tr>';
         g.items.forEach(function(o){
-          html+='<tr><td class="ind">'+esc(o.product)+'</td><td class="n">'+o.qty+'</td><td class="n">'+peso(o.total)+'</td>'+
+          html+='<tr><td class="ind">'+esc(o.product)+'</td><td class="n">'+o.qty+'</td><td class="n">'+balanceCell(o)+'</td>'+
             '<td class="n"><input type="number" class="payinput" step="0.01" min="0" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" value="'+(num(o.amountPaid)||0)+'"></td>'+
             '<td>'+payCell(o)+'</td>'+
             '<td><select class="modesel" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'">'+modeOptions(o.mode)+'</select></td>'+
@@ -382,7 +392,9 @@ function renderSOA(){
       });
       var shown=mine.reduce(function(s,o){ return s+o.total; },0);
       var paidShown = mine.reduce(function(s2,o){ return s2 + Math.min(num(o.amountPaid), num(o.total)); },0);
-      html+='<tr class="totalrow"><td>Total · '+mine.length+' order'+(mine.length>1?"s":"")+'</td><td class="n"></td><td class="n">'+peso(shown)+'</td><td class="n">'+peso(paidShown)+'</td><td colspan="3"></td></tr>';
+      var remShown  = mine.reduce(function(s2,o){ return s2 + remainingOf(o); },0);
+      html+='<tr class="totalrow"><td>Outstanding · '+mine.length+' order'+(mine.length>1?"s":"")+
+        ' <span class="payamt">billed '+peso(shown)+'</span></td><td class="n"></td><td class="n">'+peso(remShown)+'</td><td class="n">'+peso(paidShown)+'</td><td colspan="3"></td></tr>';
       html+='</tbody></table></div>';
     }else{
       html+='<div class="soa-body"><span class="sub">No '+(state.soaPay==="all"?"":state.soaPay+" ")+'orders for this customer.</span></div>';
