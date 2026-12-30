@@ -196,3 +196,19 @@ td.ind{padding-left:22px !important}
 .formcard .frow label{flex:1 1 220px}
 .formcard .frow label.wide{flex:1 1 100%}
 .formcard .total-preview{margin-top:4px}
+
+/* Orders page: period chips + single dropdown */
+.ordchips{align-items:center;margin:-6px 0 10px}
+.ordchips .chip{padding:6px 14px}
+/* one clean payment control per row */
+.payset{display:inline-flex;flex-direction:column;gap:1px;align-items:flex-start;cursor:pointer;
+  border:2px solid transparent;border-radius:10px;padding:5px 10px;font:inherit;line-height:1.15;text-align:left;
+  transition:all .15s ease;background:var(--cream-2);color:var(--brown)}
+.payset b{font-size:.78rem;font-weight:800;letter-spacing:.02em;text-transform:uppercase}
+.payset span{font-size:.72rem;color:var(--ink-soft);white-space:nowrap}
+.payset:hover{transform:translateY(-1px);box-shadow:var(--shadow-sm)}
+.payset.unpaid{background:#FDECE0;border-color:#F3C9BF;color:var(--tomato-deep)}
+.payset.unpaid span{color:#A85A00}
+.payset.partial{background:#FFF6E0;border-color:#F2DCA6;color:#B4760B}
+.payset.paid{background:var(--green-bg);border-color:#BFE3C7;color:var(--green)}
+.payset.paid span{color:#2F8A45}

@@ -170,12 +170,12 @@ function payState(o){
 }
 function payCell(o){
   var st = payState(o);
-  var label = st==="paid" ? "PAID" : (st==="partial" ? "PARTLY PAID" : "UNPAID");
-  var amt = num(o.amountPaid) > 0 ? peso(o.amountPaid)+" paid" : "₱0 paid";
-  return '<span class="paidwrap">'+
-    '<input type="checkbox" class="paidbox" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'"'+(st==="paid"?" checked":"")+'>'+
-    '<span class="tag '+st+'" style="font-size:.7rem">'+label+'</span>'+
-    '<span class="payamt">'+amt+'</span></span>';
+  var paid = Math.min(num(o.amountPaid), num(o.total));
+  var label = st==="paid" ? "Paid ✓" : (st==="partial" ? "Part paid" : "Unpaid");
+  var sub = st==="paid" ? peso(o.total)
+          : (st==="partial" ? peso(paid)+" of "+peso(o.total) : "tap to pay");
+  return '<button type="button" class="payset '+st+'" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" title="Record a payment">'+
+    '<b>'+label+'</b><span>'+sub+'</span></button>';
 }
 
 function balanceCell(o){
@@ -227,10 +227,16 @@ function inOrderPeriod(o){
   return d.slice(0,7) === state.ordPeriodVal;
 }
 
-/** Options for the second dropdown, based on the chosen period type. */
+/** Fill the single period dropdown (only shown when a period chip is active). */
 function renderPeriodOptions(){
   var sel = $("ordPeriodVal");
   if(!sel) return;
+  if(state.ordPeriod === "all"){
+    state.ordPeriodVal = "all";
+    sel.classList.add("hidden");
+    sel.innerHTML = "";
+    return;
+  }
   var vals = [];
   state.orders.forEach(function(o){
     if(!o.date) return;
@@ -241,13 +247,7 @@ function renderPeriodOptions(){
   });
   vals.sort().reverse();
 
-  if(state.ordPeriod === "all"){
-    state.ordPeriodVal = "all";
-    sel.innerHTML = '<option value="all">All</option>';
-    sel.disabled = true;
-    return;
-  }
-  sel.disabled = false;
+  sel.classList.remove("hidden");
   if(state.ordPeriodVal === "all" || vals.indexOf(state.ordPeriodVal) < 0) state.ordPeriodVal = vals[0] || "all";
   sel.innerHTML = vals.map(function(v){
     return '<option value="'+v+'"'+(v===state.ordPeriodVal?" selected":"")+'>'+esc(labelFor(v, state.ordPeriod))+'</option>';
@@ -266,7 +266,7 @@ function modeOptions(selected){
 function renderOrders(){
   var q=($("ordSearch").value||"").toLowerCase();
   var rows=state.orders.filter(function(o){
-    if(state.tab!=="all" && o.tab!==state.tab) return false;
+
     if(!inOrderPeriod(o)) return false;
     return !q || o.customer.toLowerCase().indexOf(q)>=0 || o.product.toLowerCase().indexOf(q)>=0;
   }).sort(function(x,y){ return (x.date||"").localeCompare(y.date||"") || x.row-y.row; }).reverse();
@@ -275,7 +275,6 @@ function renderOrders(){
     tot+=o.total; rem+=remainingOf(o);
     html+='<tr data-row="'+o.row+'">'+
       '<td>'+fmtDate(o.date)+'</td>'+
-      '<td class="tabcell">'+esc(o.tab)+'</td>'+
       '<td><b>'+esc(o.customer)+'</b></td><td>'+esc(o.product)+'</td>'+
       '<td class="n">'+(o.priced?peso(o.price):'<span class="muted">no price</span>')+'</td>'+
       '<td class="n">'+o.qty+'</td><td class="n">'+balanceCell(o)+'</td>'+
@@ -285,9 +284,9 @@ function renderOrders(){
       '<td><button type="button" class="delbtn" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" data-cust="'+esc(o.customer)+'" title="Delete this order">🗑</button></td>'+
       '</tr>';
   });
-  html+='<tr class="totalrow"><td colspan="6">Outstanding — '+rows.length+' order'+(rows.length===1?"":"s")+
+  html+='<tr class="totalrow"><td colspan="5">Outstanding — '+rows.length+' order'+(rows.length===1?"":"s")+
     ' <span class="payamt">billed '+peso(tot)+'</span></td><td class="n">'+peso(rem)+'</td><td colspan="4"></td></tr>';
-  if(!rows.length) html='<tr><td colspan="11" class="sub">No orders found.</td></tr>';
+  if(!rows.length) html='<tr><td colspan="10" class="sub">No orders found.</td></tr>';
   $("ordTable").querySelector("tbody").innerHTML=html;
 }
 
@@ -742,14 +741,6 @@ function render(){
   else if(state.view==="accounts") renderSOA();
 }
 function refreshTabOptions(){
-  var tabs=[];
-  state.orders.forEach(function(o){ if(o.tab && tabs.indexOf(o.tab)<0) tabs.push(o.tab); });
-  var sel=$("ordTab");
-  if(sel){
-    var keep=state.tab;
-    sel.innerHTML='<option value="all">All sheet tabs</option>'+
-      tabs.map(function(t){ return '<option value="'+esc(t)+'"'+(t===keep?" selected":"")+'>'+esc(t)+'</option>'; }).join('');
-  }
   renderPeriodOptions();
 }
 
@@ -782,9 +773,12 @@ document.addEventListener("DOMContentLoaded",function(){
     });
   });
   $("ordSearch").addEventListener("input",renderOrders);
-  $("ordTab").addEventListener("change",function(){ state.tab=this.value; renderOrders(); });
-  $("ordPeriod").addEventListener("change",function(){
-    state.ordPeriod = this.value;
+  $("ordChips").addEventListener("click",function(ev){
+    var chip = ev.target.closest(".chip");
+    if(!chip || !chip.dataset.p) return;
+    document.querySelectorAll("#ordChips .chip").forEach(function(c){ c.classList.remove("active"); });
+    chip.classList.add("active");
+    state.ordPeriod = chip.dataset.p;
     state.ordPeriodVal = "all";
     renderPeriodOptions();
     renderOrders();
@@ -795,9 +789,7 @@ document.addEventListener("DOMContentLoaded",function(){
   document.addEventListener("change",function(ev){
     var t=ev.target;
     var o0 = findOrder(t.dataset.tab, +t.dataset.row);
-    if(t.classList.contains("paidbox")){
-      if(o0){ t.checked = (payState(o0)==="paid"); openPayModal(o0); }   // popup, never auto-save
-    }else if(t.classList.contains("payinput")){
+    if(t.classList.contains("payinput")){
       saveRowChange(t.dataset.tab, +t.dataset.row, {paidAmount:num(t.value), customer:o0?o0.customer:""}, t);
     }else if(t.classList.contains("modesel")){
       saveRowChange(t.dataset.tab, +t.dataset.row, {mode:t.value, customer:o0?o0.customer:""}, t);
@@ -820,6 +812,8 @@ document.addEventListener("DOMContentLoaded",function(){
       card2.querySelector(".cmpAmt").value = customerRemaining(full.dataset.cust);
       return;
     }
+    var payBtn=ev.target.closest(".payset");
+    if(payBtn){ var po=findOrder(payBtn.dataset.tab, +payBtn.dataset.row); if(po) openPayModal(po); return; }
     var btn=ev.target.closest(".delbtn");
     if(btn) deleteOrder(btn.dataset.tab, +btn.dataset.row, btn.dataset.cust, btn);
   });

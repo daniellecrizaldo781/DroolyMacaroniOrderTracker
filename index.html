@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Drooly Macaroni · Order Tracker</title>
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="css/styles.css?v=20270108a">
+<link rel="stylesheet" href="css/styles.css?v=20270109a">
 </head>
 <body>
 <header class="site-header">
@@ -78,22 +78,21 @@
     <h1>All Orders</h1>
     <div class="head-controls">
       <input id="ordSearch" class="search" type="search" placeholder="Search customer or product…">
-      <select id="ordPeriod" class="search">
-        <option value="all">All dates</option>
-        <option value="day">Daily</option>
-        <option value="week">Weekly</option>
-        <option value="month">Monthly</option>
-      </select>
-      <select id="ordPeriodVal" class="search"></select>
-      <select id="ordTab" class="search"></select>
     </div>
   </div>
-  <p class="hint">Tick <b>Paid</b> or change <b>Mode</b> right here — it saves to your spreadsheet immediately.</p>
+  <div class="chips ordchips" id="ordChips">
+    <button class="chip active" data-p="all">All dates</button>
+    <button class="chip" data-p="day">Daily</button>
+    <button class="chip" data-p="week">Weekly</button>
+    <button class="chip" data-p="month">Monthly</button>
+    <select id="ordPeriodVal" class="search hidden"></select>
+  </div>
+  <p class="hint">Tap the payment status to record a payment; Mode and Remarks save as you type.</p>
   <div class="card">
     <div class="tblwrap">
       <table class="pretty" id="ordTable">
         <thead>
-          <tr><th>Date</th><th>Sheet tab</th><th>Customer</th><th>Product</th><th class="n">Price</th><th class="n">Qty</th><th class="n">Total Cost / Balance</th><th>Paid</th><th>Mode of Payment</th><th>Remarks</th><th></th></tr>
+          <tr><th>Date</th><th>Customer</th><th>Product</th><th class="n">Price</th><th class="n">Qty</th><th class="n">Total Cost / Balance</th><th>Payment</th><th>Mode of Payment</th><th>Remarks</th><th></th></tr>
         </thead>
         <tbody></tbody>
       </table>
@@ -154,7 +153,7 @@
   </div>
 </footer>
 
-<script src="data/orders.js?v=20270108a"></script>
-<script src="app.js?v=20270108a"></script>
+<script src="data/orders.js?v=20270109a"></script>
+<script src="app.js?v=20270109a"></script>
 </body>
 </html>
