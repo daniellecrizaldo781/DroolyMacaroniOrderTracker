@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Drooly Macaroni · Order Tracker</title>
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="css/styles.css?v=20270101c">
+<link rel="stylesheet" href="css/styles.css?v=20270102a">
 </head>
 <body>
 <header class="site-header">
@@ -107,6 +107,39 @@
   <div id="soaList"></div>
 </section>
 
+
+<!-- ============ PAYMENT POPUP ============ -->
+<div id="payModal" class="modal" aria-hidden="true">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="payTitle">Record payment</h3>
+      <button type="button" class="modal-x" id="payClose">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-meta" id="payMeta"></p>
+      <div class="payrow">
+        <label>Payment type
+          <select id="payMode"></select>
+        </label>
+        <label>Amount paid (₱)
+          <input type="number" id="payAmount" step="0.01" min="0">
+        </label>
+      </div>
+      <div class="quick">
+        <button type="button" class="quickbtn" data-q="full" id="payFull">Pay full balance</button>
+        <button type="button" class="quickbtn" data-q="half">Half</button>
+        <button type="button" class="quickbtn" data-q="clear">Clear</button>
+      </div>
+      <div class="payresult" id="payResult"></div>
+      <p class="msg" id="payMsg"></p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn-ghost" id="payCancel">Cancel</button>
+      <button type="button" class="btn btn-primary" id="paySave">Save payment</button>
+    </div>
+  </div>
+</div>
+
 </main>
 
 <footer class="site-footer">
@@ -116,7 +149,7 @@
   </div>
 </footer>
 
-<script src="data/orders.js?v=20270101c"></script>
-<script src="app.js?v=20270101c"></script>
+<script src="data/orders.js?v=20270102a"></script>
+<script src="app.js?v=20270102a"></script>
 </body>
 </html>

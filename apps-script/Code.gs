@@ -1,5 +1,5 @@
 /**
- * Drooly Macaroni Order Tracker — Apps Script backend (v8).
+ * Drooly Macaroni Order Tracker — Apps Script backend (v9 — partial payments).
  *
  * v8 adds a live data feed (JSONP) so the page shows sheet edits/deletes in seconds.
  *
@@ -7,6 +7,9 @@
  *  - never overwrites the sheet's Price (VLOOKUP) / Total Cost (D*E) formulas
  *  - writes Payment Status as a real checkbox (boolean + checkbox validation)
  *  - new "repair" action restores formulas + checkboxes on rows created by older versions
+ *
+ * v9 adds an "Amount Paid" column (created automatically) so an order can be part-paid.
+ *     Payment Status = TRUE only when Amount Paid >= Total Cost.
  *
  * Actions (POST  payload={"action":"...", ...}):
  *   append : {action,date,customer,product,price,qty,paid,mode,remarks}
@@ -17,7 +20,7 @@
  * Deploy: Deploy -> Manage deployments -> pencil -> Version: New version -> Deploy (SAME /exec URL)
  */
 
-var SCRIPT_VERSION = 8;
+var SCRIPT_VERSION = 9;
 var MONTH_NAMES = ["january","february","march","april","may","june","july","august","september","october","november","december"];
 
 function doGet(e){
@@ -54,6 +57,7 @@ function livePayload(){
   if(!info.sheet) return {ok:false, error:"No order tab found.", v:SCRIPT_VERSION};
 
   var sheet = info.sheet, headerRow = info.headerRow, C = columnMap(info.header);
+  if(C.amountPaid === -1) C.amountPaid = ensureAmountPaidColumn(sheet, headerRow);
   var last = sheet.getLastRow();
   if(last <= headerRow) return {ok:true, sheet:sheet.getName(), stamp:new Date().getTime(), rows:[], v:SCRIPT_VERSION};
 
@@ -86,6 +90,7 @@ function livePayload(){
       qty: qty,
       total: Math.round(total*100)/100,
       paid: C.paid > 0 ? isChecked(r[C.paid-1]) : false,
+      amountPaid: C.amountPaid > 0 ? (Number(r[C.amountPaid-1])||0) : 0,
       mode: C.mode > 0 ? String(r[C.mode-1]||"").trim() : "",
       remarks: C.remarks > 0 ? String(r[C.remarks-1]||"").trim() : "",
       priced: price > 0
@@ -117,8 +122,9 @@ function appendRow(o){
 
   var sheet = info.sheet, header = info.header, headerRow = info.headerRow;
   var C = columnMap(header);
+  if(C.amountPaid === -1) C.amountPaid = ensureAmountPaidColumn(sheet, headerRow);
   for(var k in C){
-    if(k === "remarks") continue;              // optional
+    if(k === "remarks" || k === "amountPaid") continue;   // optional
     if(C[k] === -1) return out({ok:false, error:"Header row (row "+headerRow+") has no '"+k+"' column.", v:SCRIPT_VERSION});
   }
 
@@ -157,8 +163,14 @@ function appendRow(o){
   if(C.total > 0){
     sheet.getRange(target, C.total).setFormula('=IF(' + colLetter(C.price) + target + '="","",' + colLetter(C.price) + target + '*' + colLetter(C.qty) + target + ')');
   }
-  // Payment Status: real checkbox
-  setPaid(sheet, target, C.paid, o.paid);
+  // Payment Status + Amount Paid
+  if(C.amountPaid > 0){
+    var wanted = (typeof o.paidAmount !== "undefined") ? Number(o.paidAmount)||0
+               : ((o.paid === true || o.paid === "TRUE" || o.paid === "true") ? (rp>0?rp:manualPrice)*qty : 0);
+    setAmountPaid(sheet, target, C, wanted);
+  }else{
+    setPaid(sheet, target, C.paid, o.paid);
+  }
   if(C.mode > 0)    sheet.getRange(target, C.mode).setValue(String(o.mode||"").trim());
   if(C.remarks > 0) sheet.getRange(target, C.remarks).setValue(String(o.remarks||"").trim());
 
@@ -183,6 +195,7 @@ function updateRow(o){
   var info = headerOf(sheet);
   if(!info) return out({ok:false, error:"No order header row in " + o.tab, v:SCRIPT_VERSION});
   var C = columnMap(info.header);
+  if(C.amountPaid === -1) C.amountPaid = ensureAmountPaidColumn(sheet, info.headerRow);
 
   var row = Number(o.row) || 0;
   if(row <= info.headerRow) return out({ok:false, error:"Bad row number: " + o.row, v:SCRIPT_VERSION});
@@ -190,7 +203,15 @@ function updateRow(o){
   var guard = rowGuard(sheet, row, C, o.customer);
   if(!guard.ok) return out({ok:false, error:guard.error, v:SCRIPT_VERSION});
 
-  if(typeof o.paid !== "undefined")    setPaid(sheet, row, C.paid, o.paid);
+  if(typeof o.paidAmount !== "undefined"){
+    setAmountPaid(sheet, row, C, o.paidAmount);
+  }else if(typeof o.paid !== "undefined" && o.paid === false){
+    if(C.amountPaid > 0) sheet.getRange(row, C.amountPaid).setValue(0);
+    setPaid(sheet, row, C.paid, false);
+  }else if(typeof o.paid !== "undefined"){
+    // marking paid without an amount = settle the full balance
+    setAmountPaid(sheet, row, C, totalOf(sheet, row, C));
+  }
   if(typeof o.mode !== "undefined")    sheet.getRange(row, C.mode).setValue(String(o.mode||"").trim());
   if(typeof o.remarks !== "undefined" && C.remarks > 0) sheet.getRange(row, C.remarks).setValue(String(o.remarks||"").trim());
 
@@ -199,6 +220,8 @@ function updateRow(o){
   return out({
     ok:true, action:"update", row:row, sheet:sheet.getName(),
     paid: isChecked(sheet.getRange(row, C.paid).getValue()) ? "TRUE" : "FALSE",
+    amountPaid: C.amountPaid > 0 ? (Number(sheet.getRange(row, C.amountPaid).getValue())||0) : 0,
+    total: totalOf(sheet, row, C),
     mode: String(sheet.getRange(row, C.mode).getValue()).trim(),
     remarks: C.remarks > 0 ? String(sheet.getRange(row, C.remarks).getValue()).trim() : "",
     v:SCRIPT_VERSION
@@ -329,8 +352,44 @@ function columnMap(header){
     date: colOf("Date"), customer: colOf("Customer"), product: colOf("Product"),
     price: colOf("Price"), qty: colOf("Quantity"), total: colOf("Total Cost"),
     paid: colOf("Payment Status"), mode: colOf("Mode of Payment"),
-    remarks: colOf("Remarks")
+    remarks: colOf("Remarks"), amountPaid: colOf("Amount Paid")
   };
+}
+
+/**
+ * Make sure the sheet has an "Amount Paid" column; returns its 1-based index (0 = n/a).
+ */
+function ensureAmountPaidColumn(sheet, headerRow){
+  var header = sheet.getRange(headerRow, 1, 1, Math.max(sheet.getLastColumn(), 9)).getValues()[0];
+  for(var i=0;i<header.length;i++){
+    if(String(header[i]).trim().toLowerCase() === "amount paid") return i+1;
+  }
+  var col = header.length + 1;
+  var cell = sheet.getRange(headerRow, col);
+  cell.setValue("Amount Paid");
+  cell.setFontWeight("bold");
+  return col;
+}
+
+/** Read the money value of a row's Total Cost (formula results included). */
+function totalOf(sheet, row, C){
+  var t = C.total > 0 ? Number(sheet.getRange(row, C.total).getValue()) : 0;
+  return isNaN(t) ? 0 : t;
+}
+
+/**
+ * Write how much has been paid on a row; the checkbox follows automatically.
+ * paidAmount < total  -> checkbox FALSE (part paid)
+ * paidAmount >= total -> checkbox TRUE  (settled)
+ */
+function setAmountPaid(sheet, row, C, amount){
+  var total = totalOf(sheet, row, C);
+  var amt = Math.max(0, Number(amount) || 0);
+  if(C.amountPaid > 0){
+    sheet.getRange(row, C.amountPaid).setValue(Math.round(amt*100)/100);
+  }
+  setPaid(sheet, row, C.paid, total > 0 ? (amt >= total - 0.005) : amt > 0);
+  return amt;
 }
 
 function headerOf(sh){

@@ -35,7 +35,7 @@ function loadOrders(){
     return {
       row:o.row||0, date:o.date||"", customer:o.customer||"", product:o.product||"",
       price:num(o.price), qty:num(o.qty), total:num(o.total),
-      paid: !!o.paid, mode:o.mode||"", remarks:o.remarks||"", tab:o.tab||"", priced:o.priced!==false
+      paid: !!o.paid, amountPaid:num(o.amountPaid), mode:o.mode||"", remarks:o.remarks||"", tab:o.tab||"", priced:o.priced!==false
     };
   });
 
@@ -61,6 +61,7 @@ function loadOrders(){
       if(typeof e.paid !== "undefined") o.paid = e.paid;
       if(typeof e.mode !== "undefined") o.mode = e.mode;
       if(typeof e.remarks !== "undefined") o.remarks = e.remarks;
+      if(typeof e.amountPaid !== "undefined") o.amountPaid = e.amountPaid;
     });
   });
   persistEdits();
@@ -80,7 +81,7 @@ function applyLive(data){
     return {
       row:o.row, date:o.date||"", customer:o.customer||"", product:o.product||"",
       price:num(o.price), qty:num(o.qty), total:num(o.total),
-      paid: !!o.paid, mode:o.mode||"", remarks:o.remarks||"",
+      paid: !!o.paid, amountPaid:num(o.amountPaid), mode:o.mode||"", remarks:o.remarks||"",
       tab:data.sheet||"", priced:o.priced!==false
     };
   });
@@ -161,6 +162,22 @@ function labelFor(key, scope){
 }
 
 /* ---------- overview ---------- */
+function remainingOf(o){ return Math.max(0, num(o.total) - Math.min(num(o.amountPaid), num(o.total))); }
+function payState(o){
+  if(num(o.total) > 0 && num(o.amountPaid) >= num(o.total) - 0.005) return "paid";
+  if(num(o.amountPaid) > 0) return "partial";
+  return "unpaid";
+}
+function payCell(o){
+  var st = payState(o);
+  var label = st==="paid" ? "PAID" : (st==="partial" ? "PARTLY PAID" : "UNPAID");
+  var amt = num(o.amountPaid) > 0 ? peso(o.amountPaid)+" paid" : "₱0 paid";
+  return '<span class="paidwrap">'+
+    '<input type="checkbox" class="paidbox" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'"'+(st==="paid"?" checked":"")+'>'+
+    '<span class="tag '+st+'" style="font-size:.7rem">'+label+'</span>'+
+    '<span class="payamt">'+amt+'</span></span>';
+}
+
 function kpiCard(lab,val,note){
   return '<div class="kpi"><div class="lab">'+lab+'</div><div class="val">'+val+'</div><div class="note">'+(note||"")+'</div></div>';
 }
@@ -218,7 +235,7 @@ function renderOrders(){
       '<td><b>'+esc(o.customer)+'</b></td><td>'+esc(o.product)+'</td>'+
       '<td class="n">'+(o.priced?peso(o.price):'<span class="muted">no price</span>')+'</td>'+
       '<td class="n">'+o.qty+'</td><td class="n">'+peso(o.total)+'</td>'+
-      '<td><input type="checkbox" class="paidbox" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'"'+(o.paid?" checked":"")+'></td>'+
+      '<td>'+payCell(o)+'</td>'+
       '<td><select class="modesel" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'">'+modeOptions(o.mode)+'</select></td>'+
       '<td><input type="text" class="reminput" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" value="'+esc(o.remarks)+'" placeholder="add note…"></td>'+
       '<td><button type="button" class="delbtn" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" data-cust="'+esc(o.customer)+'" title="Delete this order">🗑</button></td>'+
@@ -282,9 +299,15 @@ function renderSOA(){
     var items=Object.keys(d.items).sort().map(function(p){ return d.items[p]+"× "+esc(p); }).join(" · ");
     var meta=[d.orders+" orders", items];
     if(Object.keys(d.modes).length) meta.push("pays via "+Object.keys(d.modes).join("/"));
+    if(d.partCount) meta.push(d.partCount+" part-paid");
     var notes=[];
     state.orders.forEach(function(o){ if(o.customer===c && o.remarks && notes.indexOf(o.remarks)<0) notes.push(o.remarks); });
     if(notes.length) meta.push("📝 "+notes.join(" · "));
+
+    var custOrders = state.orders.filter(function(o){ return o.customer===c; });
+    d.paidAmt = custOrders.reduce(function(s2,o){ return s2 + Math.min(num(o.amountPaid), num(o.total)); },0);
+    d.remaining = Math.max(0, d.sales - d.paidAmt);
+    d.partCount = custOrders.filter(function(o){ return payState(o)==="partial"; }).length;
 
     var mine = state.orders.filter(function(o){ return o.customer===c && payMatch(o); })
       .sort(function(a,b){ return (a.date||"").localeCompare(b.date||"") || a.row-b.row; });
@@ -292,8 +315,11 @@ function renderSOA(){
     html+='<div class="soa"><div class="soa-head">'+
       '<span class="avatar">'+esc(c.slice(0,1).toUpperCase())+'</span>'+
       '<span><div class="soa-name">'+esc(c)+'</div><div class="soa-meta">'+meta.filter(Boolean).join(" · ")+'</div></span>'+
-      '<span class="soa-sum"><span class="v">'+peso(d.unpaidAmt)+'</span><br><span class="l">'+
-      (d.unpaid ? d.unpaid+" unpaid order"+(d.unpaid>1?"s":"") : "fully paid")+' · total '+peso(d.sales)+'</span></span></div>';
+      '<span class="soa-money">'+
+        '<span class="m"><span class="l">Paid</span><br><span class="v">'+peso(d.paidAmt)+'</span></span>'+
+        '<span class="m rem"><span class="l">Remaining</span><br><span class="v">'+peso(d.remaining)+'</span></span>'+
+        '<span class="m"><span class="l">Total</span><br><span class="v">'+peso(d.sales)+'</span></span>'+
+      '</span></div>';
 
     if(mine.length){
       // group by date so every order from the same day sits together under one subtotal
@@ -303,21 +329,24 @@ function renderSOA(){
         groups[groups.length-1].items.push(o);
       });
       html+='<div class="soa-body"><table class="pretty"><thead><tr>'+
-        '<th>Product</th><th class="n">Qty</th><th class="n">Amount</th><th>Paid</th><th>Mode of Payment</th><th>Remarks</th>'+
+        '<th>Product</th><th class="n">Qty</th><th class="n">Amount</th><th class="n">Amount Paid</th><th>Status</th><th>Mode of Payment</th><th>Remarks</th>'+
         '</tr></thead><tbody>';
       groups.forEach(function(g){
         var sub=g.items.reduce(function(s,o){ return s+o.total; },0);
+        var gpaid = g.items.reduce(function(s2,o){ return s2 + Math.min(num(o.amountPaid), num(o.total)); },0);
         html+='<tr class="tgroup"><td colspan="2"><b>'+fmtDate(g.date)+'</b> <span class="sub">· '+g.items.length+' order'+(g.items.length>1?"s":"")+'</span></td>'+
-          '<td class="n">'+peso(sub)+'</td><td colspan="3"></td></tr>';
+          '<td class="n">'+peso(sub)+'</td><td class="n">'+peso(gpaid)+'</td><td colspan="3"></td></tr>';
         g.items.forEach(function(o){
           html+='<tr><td class="ind">'+esc(o.product)+'</td><td class="n">'+o.qty+'</td><td class="n">'+peso(o.total)+'</td>'+
-            '<td><input type="checkbox" class="paidbox" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'"'+(o.paid?" checked":"")+'></td>'+
+            '<td class="n"><input type="number" class="payinput" step="0.01" min="0" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" value="'+(num(o.amountPaid)||0)+'"></td>'+
+            '<td>'+payCell(o)+'</td>'+
             '<td><select class="modesel" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'">'+modeOptions(o.mode)+'</select></td>'+
             '<td><input type="text" class="reminput" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" value="'+esc(o.remarks)+'" placeholder="add note…"></td></tr>';
         });
       });
       var shown=mine.reduce(function(s,o){ return s+o.total; },0);
-      html+='<tr class="totalrow"><td>Total · '+mine.length+' order'+(mine.length>1?"s":"")+'</td><td class="n"></td><td class="n">'+peso(shown)+'</td><td colspan="3"></td></tr>';
+      var paidShown = mine.reduce(function(s2,o){ return s2 + Math.min(num(o.amountPaid), num(o.total)); },0);
+      html+='<tr class="totalrow"><td>Total · '+mine.length+' order'+(mine.length>1?"s":"")+'</td><td class="n"></td><td class="n">'+peso(shown)+'</td><td class="n">'+peso(paidShown)+'</td><td colspan="3"></td></tr>';
       html+='</tbody></table></div>';
     }else{
       html+='<div class="soa-body"><span class="sub">No '+(state.soaPay==="all"?"":state.soaPay+" ")+'orders for this customer.</span></div>';
@@ -333,7 +362,8 @@ function saveRowChange(tab, row, patch, ctrl){
   if(!API){ return; }
   if(ctrl){ ctrl.disabled=true; ctrl.classList.add("saving"); }
   fetch(API,{method:"POST",body:new URLSearchParams({payload:JSON.stringify({
-    action:"update", tab:tab, row:row, customer:patch.customer||"", paid:patch.paid, mode:patch.mode, remarks:patch.remarks
+    action:"update", tab:tab, row:row, customer:patch.customer||"", paid:patch.paid, mode:patch.mode,
+    remarks:patch.remarks, paidAmount:(typeof patch.paidAmount!=="undefined"?patch.paidAmount:undefined)
   })})})
     .then(function(r){ return r.text(); })
     .then(function(t){
@@ -346,6 +376,10 @@ function saveRowChange(tab, row, patch, ctrl){
       if(typeof patch.paid!=="undefined") state.edits[key].paid = (String(j.paid).toUpperCase()==="TRUE"||j.paid===true);
       if(typeof patch.mode!=="undefined") state.edits[key].mode = j.mode||"";
       if(typeof patch.remarks!=="undefined") state.edits[key].remarks = j.remarks||"";
+      if(typeof patch.paidAmount!=="undefined"){
+        state.edits[key].amountPaid = num(j.amountPaid);
+        state.edits[key].paid = String(j.paid).toUpperCase()==="TRUE";
+      }
       state.orders.forEach(function(o){
         if(o.tab===tab && o.row===row){
           if(typeof patch.paid!=="undefined"){
@@ -354,6 +388,10 @@ function saveRowChange(tab, row, patch, ctrl){
           }
           if(typeof patch.mode!=="undefined") o.mode = j.mode||"";
           if(typeof patch.remarks!=="undefined") o.remarks = j.remarks||"";
+          if(typeof patch.paidAmount!=="undefined"){
+            o.amountPaid = num(j.amountPaid);
+            o.paid = String(j.paid).toUpperCase()==="TRUE";
+          }
         }
       });
       persistEdits();
@@ -410,6 +448,86 @@ function deleteOrder(tab, row, customer, btn){
     })
     .catch(function(){ toast("✗ Network error while deleting",true); })
     .then(function(){ if(btn){ btn.disabled=false; btn.classList.remove("saving"); } });
+}
+
+
+/* ---------- payment popup ---------- */
+var payCtx = null;
+
+function findOrder(tab, row){
+  var hit = null;
+  state.orders.forEach(function(o){ if(o.tab===tab && o.row===row) hit = o; });
+  return hit;
+}
+
+function openPayModal(o){
+  if(!o) return;
+  payCtx = o;
+  var modes = ["Cash","Gcash","Maribank"].concat((state.cat.modes||[]).filter(function(m){
+    return ["Cash","Gcash","Maribank"].indexOf(m) < 0;
+  }));
+  $("payMode").innerHTML = '<option value="">—</option>' + modes.map(function(m){
+    return '<option value="'+esc(m)+'"'+(m===o.mode?" selected":"")+'>'+esc(m)+'</option>';
+  }).join('');
+  var remain = remainingOf(o);
+  $("payAmount").value = remain > 0 ? remain : num(o.total);
+  $("payTitle").textContent = "Record payment — " + o.customer;
+  $("payMeta").textContent = o.product + " · " + fmtDate(o.date) + " · total " + peso(o.total) +
+    (num(o.amountPaid) > 0 ? " · already paid " + peso(o.amountPaid) : "");
+  $("payMsg").textContent = "";
+  updatePayPreview();
+  $("payModal").classList.add("show");
+  $("payModal").setAttribute("aria-hidden","false");
+  setTimeout(function(){ $("payAmount").focus(); $("payAmount").select(); }, 50);
+}
+
+function closePayModal(){
+  payCtx = null;
+  $("payModal").classList.remove("show");
+  $("payModal").setAttribute("aria-hidden","true");
+}
+
+function updatePayPreview(){
+  if(!payCtx) return;
+  var amt = num($("payAmount").value);
+  var total = num(payCtx.total);
+  var after = Math.min(amt, total);
+  var remain = Math.max(0, total - after);
+  var label = remain <= 0.005 ? "fully paid" : (after > 0 ? "partly paid" : "unpaid");
+  $("payResult").innerHTML = "Paying <b>"+peso(amt)+"</b> → "+label+
+    " · settled <b>"+peso(after)+"</b> · remaining <b>"+peso(remain)+"</b>";
+}
+
+function savePayment(){
+  if(!payCtx || !API) return;
+  var amt = num($("payAmount").value);
+  var mode = $("payMode").value;
+  var ctx = payCtx;
+  $("paySave").disabled = true;
+  $("payMsg").textContent = "Saving…";
+  $("payMsg").className = "msg";
+  fetch(API,{method:"POST",body:new URLSearchParams({payload:JSON.stringify({
+    action:"update", tab:ctx.tab, row:ctx.row, customer:ctx.customer,
+    paidAmount:amt, mode:mode
+  })})})
+    .then(function(r){ return r.text(); })
+    .then(function(txt){
+      var j=null; try{ j=JSON.parse(txt); }catch(e){}
+      if(!j || !j.ok){ $("payMsg").textContent = "✗ "+(j&&j.error?j.error:"Could not save payment"); $("payMsg").className="msg err"; return; }
+      state.orders.forEach(function(o){
+        if(o.tab===ctx.tab && o.row===ctx.row){
+          o.amountPaid = num(j.amountPaid);
+          o.paid = String(j.paid).toUpperCase()==="TRUE";
+          if(typeof j.mode !== "undefined") o.mode = j.mode||"";
+        }
+      });
+      closePayModal();
+      toast("Payment saved");
+      render();
+      liveLoad();
+    })
+    .catch(function(){ $("payMsg").textContent = "✗ Network error"; $("payMsg").className="msg err"; })
+    .then(function(){ $("paySave").disabled = false; });
 }
 
 /* ---------- add order form ---------- */
@@ -568,12 +686,15 @@ document.addEventListener("DOMContentLoaded",function(){
   // paid checkbox / mode select (orders + SOA tables)
   document.addEventListener("change",function(ev){
     var t=ev.target;
+    var o0 = findOrder(t.dataset.tab, +t.dataset.row);
     if(t.classList.contains("paidbox")){
-      saveRowChange(t.dataset.tab, +t.dataset.row, {paid:!!t.checked}, t);
+      if(o0){ t.checked = (payState(o0)==="paid"); openPayModal(o0); }   // popup, never auto-save
+    }else if(t.classList.contains("payinput")){
+      saveRowChange(t.dataset.tab, +t.dataset.row, {paidAmount:num(t.value), customer:o0?o0.customer:""}, t);
     }else if(t.classList.contains("modesel")){
-      saveRowChange(t.dataset.tab, +t.dataset.row, {mode:t.value}, t);
+      saveRowChange(t.dataset.tab, +t.dataset.row, {mode:t.value, customer:o0?o0.customer:""}, t);
     }else if(t.classList.contains("reminput")){
-      saveRowChange(t.dataset.tab, +t.dataset.row, {remarks:t.value}, t);
+      saveRowChange(t.dataset.tab, +t.dataset.row, {remarks:t.value, customer:o0?o0.customer:""}, t);
     }
   });
 
@@ -583,6 +704,24 @@ document.addEventListener("DOMContentLoaded",function(){
   });
 
   // SOA customer chips
+  $("payClose").addEventListener("click", closePayModal);
+  $("payCancel").addEventListener("click", closePayModal);
+  $("payModal").addEventListener("click", function(ev){ if(ev.target === $("payModal")) closePayModal(); });
+  $("payAmount").addEventListener("input", updatePayPreview);
+  $("paySave").addEventListener("click", savePayment);
+  $("payFull").addEventListener("click", function(){
+    if(!payCtx) return; $("payAmount").value = remainingOf(payCtx); updatePayPreview();
+  });
+  document.querySelector('.quickbtn[data-q="half"]').addEventListener("click", function(){
+    if(!payCtx) return; $("payAmount").value = Math.round(remainingOf(payCtx)/2*100)/100; updatePayPreview();
+  });
+  document.querySelector('.quickbtn[data-q="clear"]').addEventListener("click", function(){
+    $("payAmount").value = 0; updatePayPreview();
+  });
+  document.addEventListener("keydown", function(ev){
+    if(ev.key === "Escape" && $("payModal").classList.contains("show")) closePayModal();
+  });
+
   $("soaChips").addEventListener("click",function(ev){
     var b=ev.target.closest(".chip");
     if(!b || !b.dataset.cust) return;
