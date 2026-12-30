@@ -594,3 +594,16 @@ input,select{border-radius:10px}
 
 /* page title underline: single strong bar */
 .page-head h1::after{height:5px;border-radius:2px;background:#E31B23}
+
+/* header: logo only, bigger */
+.brand{padding:6px 14px;border-radius:16px}
+.logo{height:66px;width:auto;display:block}
+.site-header .head-row{padding-top:10px;padding-bottom:10px}
+@media (max-width:760px){
+  .logo{height:52px}
+}
+
+/* logo only: trimmed artwork, bigger */
+.brand{padding:5px 12px;border-radius:14px}
+.logo{height:58px;width:auto}
+@media (max-width:760px){ .logo{height:46px} }
