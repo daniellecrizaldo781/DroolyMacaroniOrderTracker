@@ -1,15 +1,21 @@
 /**
- * Drooly Macaroni Order Tracker — Apps Script backend (v6 — adds delete).
+ * Drooly Macaroni Order Tracker — Apps Script backend (v7).
  *
- * Two actions, both POSTed as  payload={"action":"...", ...} :
- *   append : add a new order row            {action, date, customer, product, price, qty, paid, mode}
- *   update : set paid / mode / remarks      {action, tab, row, paid, mode, remarks, customer}
- *   delete : remove an order row            {action, tab, row, customer}
+ * Fixes vs v6:
+ *  - never overwrites the sheet's Price (VLOOKUP) / Total Cost (D*E) formulas
+ *  - writes Payment Status as a real checkbox (boolean + checkbox validation)
+ *  - new "repair" action restores formulas + checkboxes on rows created by older versions
+ *
+ * Actions (POST  payload={"action":"...", ...}):
+ *   append : {action,date,customer,product,price,qty,paid,mode,remarks}
+ *   update : {action,tab,row,paid,mode,remarks,customer}
+ *   delete : {action,tab,row,customer}
+ *   repair : {action:"repair"}   (also runs automatically on append)
  *
  * Deploy: Deploy -> Manage deployments -> pencil -> Version: New version -> Deploy (SAME /exec URL)
  */
 
-var SCRIPT_VERSION = 6;
+var SCRIPT_VERSION = 7;
 var MONTH_NAMES = ["january","february","march","april","may","june","july","august","september","october","november","december"];
 
 function doGet(e){
@@ -31,13 +37,79 @@ function doPost(e){
     var action = String(o.action || "append").toLowerCase();
     if(action === "update") return updateRow(o);
     if(action === "delete") return deleteRow(o);
+    if(action === "repair") return repairSheet(o);
     return appendRow(o);
   }catch(err){
     return out({ok:false, error:String(err && err.message || err), v:SCRIPT_VERSION});
   }
 }
 
-/* ---------- update paid / mode on an existing row ---------- */
+/* ---------- append a new order ---------- */
+function appendRow(o){
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var info = locate();
+  if(!info.sheet) return out({ok:false, error:"No order tab found (needs Customer + Product).", v:SCRIPT_VERSION});
+
+  var sheet = info.sheet, header = info.header, headerRow = info.headerRow;
+  var C = columnMap(header);
+  for(var k in C){
+    if(k === "remarks") continue;              // optional
+    if(C[k] === -1) return out({ok:false, error:"Header row (row "+headerRow+") has no '"+k+"' column.", v:SCRIPT_VERSION});
+  }
+
+  var customer = String(o.customer||"").trim();
+  var product  = String(o.product||"").trim();
+  var date     = String(o.date||"").trim();
+  if(!customer || !product) return out({ok:false, error:"Customer and product are required.", v:SCRIPT_VERSION});
+
+  var qty  = Number(o.qty)||0;
+  var rp   = resellerPrice(ss, customer, product);
+  var manualPrice = Number(o.price)||0;
+
+  // first empty row from the header down (reuses gaps left by deletions)
+  var last = sheet.getLastRow();
+  var target = Math.max(last, headerRow) + 1;
+  for(var r = headerRow + 1; r <= last; r++){
+    if(String(sheet.getRange(r, C.customer).getValue()).trim() === ""){ target = r; break; }
+  }
+
+  repairRowValidation(ss, sheet, target, C);
+
+  sheet.getRange(target, C.date).setValue(date);
+  sheet.getRange(target, C.customer).setValue(customer);
+  sheet.getRange(target, C.product).setValue(product);
+  sheet.getRange(target, C.qty).setValue(qty);
+
+  // Price: keep the sheet's own lookup formula whenever the pair exists in ProductList
+  if(C.price > 0){
+    if(rp > 0 || manualPrice <= 0){
+      sheet.getRange(target, C.price).setFormula('=IFERROR(VLOOKUP(' + colLetter(C.customer) + target + '&"-"&' + colLetter(C.product) + target + ', ProductList!D:E, 2, FALSE),"")');
+    }else{
+      sheet.getRange(target, C.price).setValue(manualPrice);
+    }
+  }
+  // Total Cost: formula, not a value
+  if(C.total > 0){
+    sheet.getRange(target, C.total).setFormula('=IF(' + colLetter(C.price) + target + '="","",' + colLetter(C.price) + target + '*' + colLetter(C.qty) + target + ')');
+  }
+  // Payment Status: real checkbox
+  setPaid(sheet, target, C.paid, o.paid);
+  if(C.mode > 0)    sheet.getRange(target, C.mode).setValue(String(o.mode||"").trim());
+  if(C.remarks > 0) sheet.getRange(target, C.remarks).setValue(String(o.remarks||"").trim());
+
+  SpreadsheetApp.flush();
+
+  var check = String(sheet.getRange(target, C.customer).getValue()).trim();
+  if(check !== customer) return out({ok:false, error:"The sheet rejected this entry (data validation).", v:SCRIPT_VERSION});
+
+  return out({
+    ok:true, action:"append", row:target, sheet:sheet.getName(),
+    price: rp>0 ? rp : manualPrice, total: (rp>0?rp:manualPrice)*qty,
+    v:SCRIPT_VERSION
+  });
+}
+
+/* ---------- update paid / mode / remarks on an existing row ---------- */
 function updateRow(o){
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = sheetByName(ss, o.tab);
@@ -50,25 +122,18 @@ function updateRow(o){
   var row = Number(o.row) || 0;
   if(row <= info.headerRow) return out({ok:false, error:"Bad row number: " + o.row, v:SCRIPT_VERSION});
 
-  // the sheet may have shifted since this page loaded — refuse to write the wrong row
   var guard = rowGuard(sheet, row, C, o.customer);
   if(!guard.ok) return out({ok:false, error:guard.error, v:SCRIPT_VERSION});
 
-  if(typeof o.paid !== "undefined"){
-    var paid = (o.paid === true || o.paid === "TRUE" || o.paid === "true") ? "TRUE" : "FALSE";
-    sheet.getRange(row, C.paid).setValue(paid);
-  }
-  if(typeof o.mode !== "undefined"){
-    sheet.getRange(row, C.mode).setValue(String(o.mode||"").trim());
-  }
-  if(typeof o.remarks !== "undefined" && C.remarks > 0){
-    sheet.getRange(row, C.remarks).setValue(String(o.remarks||"").trim());
-  }
+  if(typeof o.paid !== "undefined")    setPaid(sheet, row, C.paid, o.paid);
+  if(typeof o.mode !== "undefined")    sheet.getRange(row, C.mode).setValue(String(o.mode||"").trim());
+  if(typeof o.remarks !== "undefined" && C.remarks > 0) sheet.getRange(row, C.remarks).setValue(String(o.remarks||"").trim());
+
   SpreadsheetApp.flush();
 
   return out({
     ok:true, action:"update", row:row, sheet:sheet.getName(),
-    paid: String(sheet.getRange(row, C.paid).getValue()).trim(),
+    paid: isChecked(sheet.getRange(row, C.paid).getValue()) ? "TRUE" : "FALSE",
     mode: String(sheet.getRange(row, C.mode).getValue()).trim(),
     remarks: C.remarks > 0 ? String(sheet.getRange(row, C.remarks).getValue()).trim() : "",
     v:SCRIPT_VERSION
@@ -94,11 +159,75 @@ function deleteRow(o){
   var who = guard.value;
   sheet.deleteRow(row);
   SpreadsheetApp.flush();
-
   return out({ok:true, action:"delete", row:row, customer:who, sheet:sheet.getName(), v:SCRIPT_VERSION});
 }
 
-/* ---------- make sure a row number still points at the order we think ---------- */
+/* ---------- repair: restore formulas + checkboxes on rows written by old versions ---------- */
+function repairSheet(o){
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var info = locate();
+  if(!info.sheet) return out({ok:false, error:"No order tab found.", v:SCRIPT_VERSION});
+  var sheet = info.sheet, headerRow = info.headerRow, C = columnMap(info.header);
+
+  var last = sheet.getLastRow();
+  var fixedPrice = 0, fixedCheck = 0;
+  for(var r = headerRow + 1; r <= last; r++){
+    if(!String(sheet.getRange(r, C.customer).getValue()).trim()) continue;
+    if(C.price > 0 && !sheet.getRange(r, C.price).getFormula()){
+      sheet.getRange(r, C.price).setFormula('=IFERROR(VLOOKUP(' + colLetter(C.customer) + r + '&"-"&' + colLetter(C.product) + r + ', ProductList!D:E, 2, FALSE),"")');
+      fixedPrice++;
+    }
+    if(C.total > 0 && !sheet.getRange(r, C.total).getFormula()){
+      sheet.getRange(r, C.total).setFormula('=IF(' + colLetter(C.price) + r + '="","",' + colLetter(C.price) + r + '*' + colLetter(C.qty) + r + ')');
+    }
+    if(C.paid > 0 && !isCheckbox(sheet.getRange(r, C.paid))){
+      checkbox(sheet.getRange(r, C.paid));
+      fixedCheck++;
+    }
+  }
+  SpreadsheetApp.flush();
+  return out({ok:true, action:"repair", sheet:sheet.getName(), rowsFixedFormulas:fixedPrice, rowsFixedCheckbox:fixedCheck, v:SCRIPT_VERSION});
+}
+
+/* ---------- helpers ---------- */
+function colLetter(n){
+  var s = "";
+  while(n > 0){ var m = (n-1) % 26; s = String.fromCharCode(65+m) + s; n = Math.floor((n-1)/26); }
+  return s;
+}
+
+function isChecked(v){
+  return v === true || String(v).trim().toUpperCase() === "TRUE";
+}
+
+function isCheckbox(range){
+  var dv = range.getDataValidation();
+  return !!(dv && dv.getCriteriaType && String(dv.getCriteriaType()).indexOf("CHECKBOX") >= 0);
+}
+
+/** Force the cell to be a real checkbox holding a boolean. */
+function checkbox(range){
+  range.setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+}
+
+function setPaid(sheet, row, col, value){
+  if(!col || col < 1) return;
+  var range = sheet.getRange(row, col);
+  if(!isCheckbox(range)) checkbox(range);
+  range.setValue(isChecked(value === true || value === "TRUE" || value === "true"));
+}
+
+function repairRowValidation(ss, sheet, row, C){
+  var list = sheetByName(ss, "ProductList");
+  if(!list) return;
+  sheet.getRange(row, C.customer).setDataValidation(
+    SpreadsheetApp.newDataValidation().requireValueInRange(list.getRange("A2:A1000"), true)
+      .setAllowInvalid(false).setHelpText("Pick a customer from ProductList.").build());
+  sheet.getRange(row, C.product).setDataValidation(
+    SpreadsheetApp.newDataValidation().requireValueInRange(list.getRange("B2:B1000"), true)
+      .setAllowInvalid(false).setHelpText("Pick a product from ProductList.").build());
+}
+
 function rowGuard(sheet, row, C, expectedCustomer){
   var actual = String(sheet.getRange(row, C.customer).getValue()).trim();
   if(!actual) return {ok:false, error:"Row " + row + " is already empty — refresh the page."};
@@ -108,60 +237,6 @@ function rowGuard(sheet, row, C, expectedCustomer){
   return {ok:true, value:actual};
 }
 
-/* ---------- append a new order ---------- */
-function appendRow(o){
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var info = locate();
-  if(!info.sheet) return out({ok:false, error:"No order tab found (needs Customer + Product).", v:SCRIPT_VERSION});
-
-  var sheet = info.sheet, header = info.header, headerRow = info.headerRow;
-  var C = columnMap(header);
-  for(var k in C){
-    if(k === "remarks") continue;   // optional column
-    if(C[k] === -1) return out({ok:false, error:"Header row (row "+headerRow+") has no '"+k+"' column.", v:SCRIPT_VERSION});
-  }
-
-  var customer = String(o.customer||"").trim();
-  var product  = String(o.product||"").trim();
-  var date     = String(o.date||"").trim();
-  if(!customer || !product) return out({ok:false, error:"Customer and product are required.", v:SCRIPT_VERSION});
-
-  var price = Number(o.price)||0;
-  var qty   = Number(o.qty)||0;
-  if(price <= 0) price = resellerPrice(ss, customer, product);
-  var total = price * qty;
-  var paid  = (o.paid === true || o.paid === "TRUE" || o.paid === "true") ? "TRUE" : "FALSE";
-
-  var last = sheet.getLastRow();
-  var target = Math.max(last, headerRow) + 1;
-  for(var r = headerRow + 1; r <= last; r++){
-    if(String(sheet.getRange(r, C.customer).getValue()).trim() === ""){ target = r; break; }
-  }
-
-  repairValidation(ss, sheet, target, C);
-
-  var width = Math.max(header.length, 9);
-  var row = [];
-  for(var c=0;c<width;c++) row.push("");
-  row[C.date-1]     = date;
-  row[C.customer-1] = customer;
-  row[C.product-1]  = product;
-  row[C.price-1]    = price;
-  row[C.qty-1]      = qty;
-  row[C.total-1]    = total;
-  row[C.paid-1]     = paid;
-  row[C.mode-1]     = String(o.mode||"").trim();
-  if(C.remarks > 0) row[C.remarks-1] = String(o.remarks||"").trim();
-  sheet.getRange(target, 1, 1, width).setValues([row]);
-  SpreadsheetApp.flush();
-
-  var check = String(sheet.getRange(target, C.customer).getValue()).trim();
-  if(check !== customer) return out({ok:false, error:"The sheet rejected this entry (data validation).", v:SCRIPT_VERSION});
-
-  return out({ok:true, action:"append", row:target, sheet:sheet.getName(), price:price, total:total, v:SCRIPT_VERSION});
-}
-
-/* ---------- helpers ---------- */
 function sheetByName(ss, name){
   var wanted = String(name||"").trim().toLowerCase();
   var sheets = ss.getSheets();
@@ -190,7 +265,7 @@ function columnMap(header){
 function headerOf(sh){
   var maxRow = Math.min(sh.getLastRow() || 0, 12);
   if(maxRow < 1) return null;
-  var maxCol = Math.max(sh.getLastColumn() || 0, 8);
+  var maxCol = Math.max(sh.getLastColumn() || 0, 9);
   var block = sh.getRange(1,1,maxRow,maxCol).getValues();
   for(var r=0;r<block.length;r++){
     var cells = block[r].map(function(c){ return String(c).trim().toLowerCase(); });
@@ -204,7 +279,6 @@ function headerOf(sh){
 function locate(){
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheets = ss.getSheets();
-  // prefer a tab whose name looks like a month (the live order tab)
   var best = null;
   for(var s=0;s<sheets.length;s++){
     var info = headerOf(sheets[s]);
@@ -233,19 +307,6 @@ function resellerPrice(ss, customer, product){
     if(String(rows[r][a]).trim() === customer && String(rows[r][b]).trim() === product) return Number(rows[r][c])||0;
   }
   return 0;
-}
-
-function repairValidation(ss, sheet, row, C){
-  var list = sheetByName(ss, "ProductList");
-  if(!list) return;
-  var custRule = SpreadsheetApp.newDataValidation()
-    .requireValueInRange(list.getRange("A2:A1000"), true)
-    .setAllowInvalid(false).setHelpText("Pick a customer from ProductList.").build();
-  var prodRule = SpreadsheetApp.newDataValidation()
-    .requireValueInRange(list.getRange("B2:B1000"), true)
-    .setAllowInvalid(false).setHelpText("Pick a product from ProductList.").build();
-  sheet.getRange(row, C.customer).setDataValidation(custRule);
-  sheet.getRange(row, C.product).setDataValidation(prodRule);
 }
 
 function out(obj){
