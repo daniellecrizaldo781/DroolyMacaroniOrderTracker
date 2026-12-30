@@ -4,7 +4,7 @@
 
 var API = "https://script.google.com/macros/s/AKfycbw1znSDCln43zzTKCZfzfKryrRTYym1K9GduAGXoVUBHyg-NnBLLdLySK37YSfQYMQ/exec";
 var $ = function(id){ return document.getElementById(id); };
-var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordPeriod:"all", ordPeriodVal:"all", soaCustomer:"all", edits:{}, recentDeletes:{} };
+var state = { view:"overview", scope:"month", ovDate:"", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordPeriod:"all", ordPeriodVal:"all", soaCustomer:"all", edits:{}, recentDeletes:{} };
 
 /* ---------- formatting ---------- */
 function num(v){
@@ -200,6 +200,7 @@ function renderOverview(){
   });
   var keys=Object.keys(agg).sort();
   var cur=currentKey(scope);
+  if(scope==="day" && state.ovDate && agg[state.ovDate]) cur=state.ovDate;
   if(!agg[cur] && keys.length) cur=keys[keys.length-1];
 
   var rows=state.orders.filter(function(o){ return scopeKey(o,scope)===cur; });
@@ -215,6 +216,26 @@ function renderOverview(){
     kpiCard("Sales", peso(sales), peso(allSales)+" all time")+
     kpiCard("Unpaid", unpaid.length.toLocaleString(), peso(unpaidAmt)+" to collect")+
     kpiCard("Collection Rate", orders ? Math.round((orders-unpaid.length)*100/orders)+"%" : "—", "paid vs unpaid");
+}
+
+/** Overview: dates dropdown, only while Daily is selected. */
+function renderOvDates(){
+  var sel = $("ovDate");
+  if(!sel) return;
+  if(state.scope !== "day"){
+    sel.classList.add("hidden");
+    sel.innerHTML = "";
+    return;
+  }
+  var dates = [];
+  state.orders.forEach(function(o){ if(o.date && dates.indexOf(o.date) < 0) dates.push(o.date); });
+  dates.sort().reverse();
+  if(!dates.length){ sel.classList.add("hidden"); sel.innerHTML = ""; return; }
+  if(dates.indexOf(state.ovDate) < 0) state.ovDate = dates[0];
+  sel.classList.remove("hidden");
+  sel.innerHTML = dates.map(function(d){
+    return '<option value="'+d+'"'+(d===state.ovDate?" selected":"")+'>'+esc(fmtDate(d))+'</option>';
+  }).join('');
 }
 
 /* ---------- orders ---------- */
@@ -301,13 +322,26 @@ function renderSOA(){
   var customers=Object.keys(by).sort(function(a,b){ return by[b].unpaidAmt-by[a].unpaidAmt; });
   var totalSales=customers.reduce(function(s,c){ return s+by[c].sales; },0);
   var totalUnpaid=customers.reduce(function(s,c){ return s+by[c].unpaidAmt; },0);
-  var withBal=customers.filter(function(c){ return by[c].unpaid>0; }).length;
 
-  $("soaKpis").innerHTML=
-    kpiCard("Total Sales", peso(totalSales), customers.length+" customers")+
-    kpiCard("To Collect", peso(totalUnpaid), withBal+" with balance")+
-    kpiCard("Fully Paid", (customers.length-withBal)+" / "+customers.length, "")+
-    kpiCard("Collection Rate", totalSales ? Math.round((totalSales-totalUnpaid)*100/totalSales)+"%" : "—", "");
+  // scope the KPI strip to the selected customer chip
+  if(state.soaCustomer!=="all" && by[state.soaCustomer]){
+    var cc = by[state.soaCustomer];
+    var mineAll = state.orders.filter(function(o){ return o.customer===state.soaCustomer; });
+    var paidAmt = mineAll.reduce(function(s2,o){ return s2 + Math.min(num(o.amountPaid), num(o.total)); },0);
+    var remainAmt = Math.max(0, cc.sales - paidAmt);
+    $("soaKpis").innerHTML=
+      kpiCard("Sales · "+state.soaCustomer, peso(cc.sales), mineAll.length+" orders")+
+      kpiCard("Paid", peso(paidAmt), Math.round(paidAmt/(cc.sales||1)*100)+"% settled")+
+      kpiCard("Remaining", peso(remainAmt), cc.unpaid+" order"+(cc.unpaid===1?"":"s")+" open")+
+      kpiCard("Collection Rate", cc.sales ? Math.round(paidAmt/cc.sales*100)+"%" : "—", "of this customer");
+  }else{
+    var withBal=customers.filter(function(c){ return by[c].unpaid>0; }).length;
+    $("soaKpis").innerHTML=
+      kpiCard("Total Sales", peso(totalSales), customers.length+" customers")+
+      kpiCard("To Collect", peso(totalUnpaid), withBal+" with balance")+
+      kpiCard("Fully Paid", (customers.length-withBal)+" / "+customers.length, "")+
+      kpiCard("Collection Rate", totalSales ? Math.round((totalSales-totalUnpaid)*100/totalSales)+"%" : "—", "");
+  }
 
   if(state.soaCustomer!=="all" && customers.indexOf(state.soaCustomer)<0) state.soaCustomer="all";
 
@@ -766,9 +800,11 @@ document.addEventListener("DOMContentLoaded",function(){
       document.querySelectorAll(".scope .pill").forEach(function(x){ x.classList.remove("active"); });
       b.classList.add("active");
       state.scope=b.dataset.scope;
+      renderOvDates();
       renderOverview();
     });
   });
+  $("ovDate").addEventListener("change",function(){ state.ovDate=this.value; renderOverview(); });
   $("ordChips").addEventListener("click",function(ev){
     var chip = ev.target.closest(".chip");
     if(!chip || !chip.dataset.p) return;

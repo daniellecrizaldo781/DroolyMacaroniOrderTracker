@@ -332,3 +332,25 @@ input.locked{background:#FFF1B8;border-color:#FFC72C}
 .fnote{color:#8A5A00}
 .total-preview{color:#12315F}
 .total-preview strong{color:#E31B23}
+
+/* ---- wider working area (orders + SOA fit without sideways scroll) ---- */
+.container{max-width:1720px;padding-left:26px;padding-right:26px}
+main.container{padding-top:26px}
+table.pretty td,table.pretty th{padding-left:8px;padding-right:8px}
+.reminput{min-width:150px}
+table.pretty{font-size:.9rem}
+.modesel{max-width:118px}
+.payinput{width:92px}
+@media (max-width:1200px){
+  .container{padding-left:16px;padding-right:16px}
+  .reminput{min-width:120px}
+}
+
+/* ---- lighter yellow page ---- */
+:root{--cream:#FFEFA8;--cream-2:#FFF7D2}
+body{background:#FFEFA8}
+table.pretty tbody tr:nth-child(even){background:#FFFDF2}
+tr.totalrow td{background:#FFF7CE}
+tr.tgroup td{background:#FFF3BF!important}
+.soa-head{background:#FFF9DD}
+.soa-cmp{background:#FFF9DD}
