@@ -212,7 +212,7 @@ function renderOverview(){
       allSales=state.orders.reduce(function(s,o){ return s+o.total; },0);
 
   $("ovKpis").innerHTML=
-    kpiCard("Orders · "+labelFor(cur,scope), orders.toLocaleString(), qty.toLocaleString()+" items")+
+    kpiCard("Orders · "+labelFor(cur,scope), orders.toLocaleString(), qty.toLocaleString()+" item"+(qty===1?"":"s"))+
     kpiCard("Sales", peso(sales), peso(allSales)+" all time")+
     kpiCard("Unpaid", unpaid.length.toLocaleString(), peso(unpaidAmt)+" to collect")+
     kpiCard("Collection Rate", orders ? Math.round((orders-unpaid.length)*100/orders)+"%" : "—", "paid vs unpaid");
