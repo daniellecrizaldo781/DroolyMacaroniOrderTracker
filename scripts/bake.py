@@ -30,6 +30,21 @@ def to_bool(v):
     s = str(v if v is not None else "").strip().upper()
     return s in ("TRUE", "1", "1.0", "YES", "Y", "PAID", "\u2713")
 
+def norm_date(v):
+    """Sheets store many dates as Excel serial numbers (46327 -> 2026-11-01)."""
+    if v is None:
+        return ""
+    raw = str(v).strip()
+    if not raw:
+        return ""
+    try:
+        n = float(raw)
+        if 20000 < n < 80000:  # plausible serial range
+            return (datetime.date(1899, 12, 30) + datetime.timedelta(days=int(n))).isoformat()
+    except ValueError:
+        pass
+    return raw
+
 def col_letter(idx):  # 1 -> A
     s = ""
     while idx:
@@ -154,7 +169,7 @@ def main():
             total = to_num(d.get(hm["total"], 0)) if "total" in hm else 0
             if total <= 0:
                 total = price * qty
-            date = (d.get(hm["date"]) or "").strip() if "date" in hm else ""
+            date = norm_date(d.get(hm["date"])) if "date" in hm else ""
             mode = (d.get(hm["mode"]) or "").strip() if "mode" in hm else ""
             fulfill = ""
             if mode.strip().lower() in ("delivery", "pick up", "pickup", "pick-up"):

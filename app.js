@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 
-var API = "https://script.google.com/macros/s/AKfycbwR8isRBoEWQeDhn72XmyM-nJVJA-lrwHATRfm787MnbOe6P0ndo1h3i8doCpkgCwE8/exec";
+var API = "https://script.google.com/macros/s/AKfycbyMkslHsRWprOlF2bYybyQb70XlJeuQengmriEXz_W7jbUE3HYQawABitWy-PUpsaN5/exec";
 var $ = function(id){ return document.getElementById(id); };
 var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all" };
 
@@ -83,12 +83,25 @@ function kpiCard(lab,val,note){
   return '<div class="kpi"><div class="lab">'+lab+'</div><div class="val">'+val+'</div><div class="note">'+(note||"")+'</div></div>';
 }
 function renderOverview(){
-  var scope=state.scope, cur=currentKey(scope);
-  var rows=state.orders.filter(function(o){ return scopeKey(o,scope)===cur; });
+  var scope=state.scope;
   var unit={day:"day",week:"week",month:"month"}[scope];
   $("ovUnitLabel").textContent=unit;
   $("ovSalesUnitLabel").textContent=unit;
   $("ovTopLabel").textContent=unit;
+
+  // aggregate every period that has data
+  var agg={};
+  state.orders.forEach(function(o){
+    var k=scopeKey(o,scope);
+    if(!k) return;
+    agg[k]=agg[k]||{orders:0,sales:0};
+    agg[k].orders++; agg[k].sales+=o.total;
+  });
+  var keys=Object.keys(agg).sort();
+  // open on the current period when it has orders, else the latest period that does
+  var cur=currentKey(scope);
+  if(!agg[cur] && keys.length) cur=keys[keys.length-1];
+  var rows=state.orders.filter(function(o){ return scopeKey(o,scope)===cur; });
 
   var orders=rows.length, qty=rows.reduce(function(s,o){return s+o.qty;},0),
       sales=rows.reduce(function(s,o){return s+o.total;},0),
@@ -102,14 +115,7 @@ function renderOverview(){
     kpiCard("Unpaid", unpaid.length.toLocaleString(), peso(unpaidTotal)+" to collect")+
     kpiCard("Collection Rate", orders?Math.round((orders-unpaid.length)*100/orders)+"%":"—", "paid vs unpaid");
 
-  var agg={};
-  state.orders.forEach(function(o){
-    var k=scopeKey(o,scope);
-    if(!k) return;
-    agg[k]=agg[k]||{orders:0,sales:0};
-    agg[k].orders++; agg[k].sales+=o.total;
-  });
-  var keys=Object.keys(agg).sort().slice(-7);
+  keys=keys.slice(-7);
   function barsHtml(field,fmt){
     if(!keys.length) return '<div class="sub">No dated orders yet — the sheet has no Date values, so Daily/Weekly is empty. Orders you add here always carry a date, so these fill in.</div>';
     var max=1; keys.forEach(function(k){ max=Math.max(max,agg[k][field]); });
