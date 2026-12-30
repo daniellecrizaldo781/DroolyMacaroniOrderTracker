@@ -66,6 +66,59 @@ function loadOrders(){
   persistEdits();
 }
 
+/* ---------- live sync: mirror the sheet every few seconds ---------- */
+var liveSeq = 0, liveTimer = null;
+
+function applyLive(data){
+  if(!data || !data.ok || !data.rows) return false;
+  var typing = document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)
+               && document.activeElement.closest("#ordTable, .soa-body");
+  var prev = {};
+  state.orders.forEach(function(o){ prev[o.tab+"|"+o.row] = o; });
+
+  state.orders = data.rows.map(function(o){
+    return {
+      row:o.row, date:o.date||"", customer:o.customer||"", product:o.product||"",
+      price:num(o.price), qty:num(o.qty), total:num(o.total),
+      paid: !!o.paid, mode:o.mode||"", remarks:o.remarks||"",
+      tab:data.sheet||"", priced:o.priced!==false
+    };
+  });
+  // the feed is authoritative (it already contains anything we wrote), so drop overrides
+  state.edits = {};
+  persistEdits();
+
+  // keep the tab filter list in step with the sheet
+  refreshTabOptions();
+  if(!typing) render();
+  return true;
+}
+
+function liveLoad(){
+  if(document.hidden) return;            // don't burn quota on a background tab
+  var cb = "dmLive" + (++liveSeq);
+  var done = false;
+  window[cb] = function(data){
+    done = true;
+    try { applyLive(data); } catch(e){}
+    cleanup();
+  };
+  function cleanup(){
+    try { delete window[cb]; } catch(e){ window[cb] = null; }
+    if(tag && tag.parentNode) tag.parentNode.removeChild(tag);
+  }
+  var tag = document.createElement("script");
+  tag.src = API + "?data=1&callback=" + cb + "&t=" + Date.now();
+  tag.onerror = function(){ cleanup(); };
+  document.body.appendChild(tag);
+  setTimeout(function(){ if(!done) cleanup(); }, 15000);
+}
+
+function startLiveSync(){
+  if(liveTimer) clearInterval(liveTimer);
+  liveTimer = setInterval(liveLoad, 30000);
+}
+
 function persistEdits(){
   try { localStorage.setItem("dm_edits", JSON.stringify(state.edits)); } catch(e){}
 }
@@ -272,6 +325,7 @@ function saveRowChange(tab, row, patch, ctrl){
       persistEdits();
       toast("Saved to sheet");
       render();
+      liveLoad();
     })
     .catch(function(){ toast("✗ Network error while saving",true); })
     .then(function(){ if(ctrl){ ctrl.disabled=false; ctrl.classList.remove("saving"); } });
@@ -317,6 +371,7 @@ function deleteOrder(tab, row, customer, btn){
       persistEdits();
       state.recentDeletes[lockKey]=Date.now();
       toast("Order deleted");
+      liveLoad();
       render();
     })
     .catch(function(){ toast("✗ Network error while deleting",true); })
@@ -393,6 +448,7 @@ function initForm(){
         var j=null; try{ j=JSON.parse(t); }catch(e){}
         if(j && j.ok){
           showMsg("Order saved.",false);
+          liveLoad();
           $("addForm").reset();
           $("fDate").value=todayISO();
           $("fQty").value=1;
@@ -416,14 +472,14 @@ function render(){
   else if(state.view==="orders") renderOrders();
   else if(state.view==="accounts") renderSOA();
 }
-function boot(){
-  loadOrders();
+function refreshTabOptions(){
   var tabs=[];
   state.orders.forEach(function(o){ if(o.tab && tabs.indexOf(o.tab)<0) tabs.push(o.tab); });
   var sel=$("ordTab");
   if(sel){
+    var keep=state.tab;
     sel.innerHTML='<option value="all">All sheet tabs</option>'+
-      tabs.map(function(t){ return '<option value="'+esc(t)+'">'+esc(t)+'</option>'; }).join('');
+      tabs.map(function(t){ return '<option value="'+esc(t)+'"'+(t===keep?" selected":"")+'>'+esc(t)+'</option>'; }).join('');
   }
   var months=[];
   state.orders.forEach(function(o){
@@ -433,18 +489,23 @@ function boot(){
   months.sort().reverse();
   var msel=$("ordMonth");
   if(msel){
-    var keep = state.ordMonth;
-    if(keep!=="all" && months.indexOf(keep)<0) keep = months[0] || "all";
-    if(state.ordMonth==="all" && !state.__monthInit) keep = "all";
-    state.ordMonth = keep;
+    var keepM = state.ordMonth;
+    if(keepM!=="all" && months.indexOf(keepM)<0) keepM = "all";
+    state.ordMonth = keepM;
     msel.innerHTML='<option value="all">All months</option>'+
       months.map(function(m){
-        return '<option value="'+m+'"'+(m===keep?" selected":"")+'>'+esc(labelFor(m,"month"))+'</option>';
+        return '<option value="'+m+'"'+(m===keepM?" selected":"")+'>'+esc(labelFor(m,"month"))+'</option>';
       }).join('');
-    state.__monthInit = true;
   }
-  initForm();
+}
+
+function boot(){
+  loadOrders();
+  refreshTabOptions();
+  if(!state.__formInit){ initForm(); state.__formInit = true; }
   render();
+  liveLoad();
+  startLiveSync();
 }
 document.addEventListener("DOMContentLoaded",function(){
   document.querySelectorAll(".tab").forEach(function(b){
@@ -496,7 +557,7 @@ document.addEventListener("DOMContentLoaded",function(){
   });
 
   boot();
-  setInterval(boot, 10*60*1000);
-  window.__dmtracker={state:state,boot:boot};
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden) liveLoad(); });
+  window.__dmtracker={state:state,boot:boot,liveLoad:liveLoad,applyLive:applyLive};
 });
 })();

@@ -1,5 +1,7 @@
 /**
- * Drooly Macaroni Order Tracker — Apps Script backend (v7).
+ * Drooly Macaroni Order Tracker — Apps Script backend (v8).
+ *
+ * v8 adds a live data feed (JSONP) so the page shows sheet edits/deletes in seconds.
  *
  * Fixes vs v6:
  *  - never overwrites the sheet's Price (VLOOKUP) / Total Cost (D*E) formulas
@@ -15,10 +17,23 @@
  * Deploy: Deploy -> Manage deployments -> pencil -> Version: New version -> Deploy (SAME /exec URL)
  */
 
-var SCRIPT_VERSION = 7;
+var SCRIPT_VERSION = 8;
 var MONTH_NAMES = ["january","february","march","april","may","june","july","august","september","october","november","december"];
 
 function doGet(e){
+  var params = (e && e.parameter) || {};
+
+  // live feed for the dashboard: /exec?data=1&callback=dmLive
+  if(params.data){
+    var payload = livePayload();
+    var js = JSON.stringify(payload);
+    if(params.callback){
+      return ContentService.createTextOutput(params.callback + "(" + js + ");")
+        .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+    return ContentService.createTextOutput(js).setMimeType(ContentService.MimeType.JSON);
+  }
+
   var info = locate();
   return out({
     ok: true, service: "drooly-order-tracker", v: SCRIPT_VERSION,
@@ -27,6 +42,56 @@ function doGet(e){
     headers: info.header || null,
     tabs: SpreadsheetApp.getActiveSpreadsheet().getSheets().map(function(s){ return s.getName(); })
   });
+}
+
+/**
+ * Every order currently in the sheet, with its real row number, so the page can
+ * mirror the sheet exactly (new rows appear, deleted rows disappear).
+ */
+function livePayload(){
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var info = locate();
+  if(!info.sheet) return {ok:false, error:"No order tab found.", v:SCRIPT_VERSION};
+
+  var sheet = info.sheet, headerRow = info.headerRow, C = columnMap(info.header);
+  var last = sheet.getLastRow();
+  if(last <= headerRow) return {ok:true, sheet:sheet.getName(), stamp:new Date().getTime(), rows:[], v:SCRIPT_VERSION};
+
+  var width = Math.max(sheet.getLastColumn(), 9);
+  var block = sheet.getRange(headerRow + 1, 1, last - headerRow, width).getValues();
+  var tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+
+  function isoDate(v){
+    if(v instanceof Date) return Utilities.formatDate(v, tz, "yyyy-MM-dd");
+    var t = String(v||"").trim();
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+    return m ? m[1]+"-"+m[2]+"-"+m[3] : "";
+  }
+
+  var rows = [];
+  for(var i=0;i<block.length;i++){
+    var r = block[i];
+    var customer = String(r[C.customer-1]||"").trim();
+    if(!customer) continue;
+    var price = C.price > 0 ? Number(r[C.price-1])||0 : 0;
+    var qty   = C.qty > 0 ? Number(r[C.qty-1])||0 : 0;
+    var total = C.total > 0 ? Number(r[C.total-1])||0 : price*qty;
+    if(!total) total = price*qty;
+    rows.push({
+      row: headerRow + 1 + i,
+      date: isoDate(C.date > 0 ? r[C.date-1] : ""),
+      customer: customer,
+      product: C.product > 0 ? String(r[C.product-1]||"").trim() : "",
+      price: Math.round(price*100)/100,
+      qty: qty,
+      total: Math.round(total*100)/100,
+      paid: C.paid > 0 ? isChecked(r[C.paid-1]) : false,
+      mode: C.mode > 0 ? String(r[C.mode-1]||"").trim() : "",
+      remarks: C.remarks > 0 ? String(r[C.remarks-1]||"").trim() : "",
+      priced: price > 0
+    });
+  }
+  return {ok:true, sheet:sheet.getName(), stamp:new Date().getTime(), rows:rows, v:SCRIPT_VERSION};
 }
 
 function doPost(e){
