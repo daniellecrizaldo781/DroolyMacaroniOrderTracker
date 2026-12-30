@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 
-var API = "https://script.google.com/macros/s/AKfycbz2Qcrw1Qkn5z7juJtkbcmHOHWDXQ-NK9wf2TsESVRSowuLBR49wQSiUsGnEqZIi2yF/exec";
+var API = "https://script.google.com/macros/s/AKfycbzPpdXPwJJOjpLg6au-VFE1aFQujcUmNWr3z3ZF1qNI0GZJjcxkbvKQVmBmJ9HnG5JJ/exec";
 var $ = function(id){ return document.getElementById(id); };
 var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordMonth:"all", soaCustomer:"all", edits:{} };
 
@@ -38,6 +38,36 @@ function loadOrders(){
       paid: !!o.paid, mode:o.mode||"", remarks:o.remarks||"", tab:o.tab||"", priced:o.priced!==false
     };
   });
+
+  // Re-apply edits already written to the sheet but not yet present in the baked file
+  // (the bake only refreshes every 15 min). Each edit carries the bake stamp it was made
+  // against; once a newer bake arrives it already contains the change, so the override
+  // is dropped. Persisted in localStorage so a page reload keeps showing them.
+  var stamp = window.BAKED_AT || "";
+  var stored = {};
+  try { stored = JSON.parse(localStorage.getItem("dm_edits")||"{}") || {}; } catch(e){ stored = {}; }
+  var live = {};
+  Object.keys(stored).forEach(function(k){
+    var e = stored[k];
+    if(e && e.stamp === stamp) live[k] = e;
+  });
+  state.edits = live;
+  Object.keys(live).forEach(function(k){
+    var e = live[k];
+    var cut = k.lastIndexOf("|");
+    var tab = k.slice(0, cut), row = +k.slice(cut+1);
+    state.orders.forEach(function(o){
+      if(o.tab !== tab || o.row !== row) return;
+      if(typeof e.paid !== "undefined") o.paid = e.paid;
+      if(typeof e.mode !== "undefined") o.mode = e.mode;
+      if(typeof e.remarks !== "undefined") o.remarks = e.remarks;
+    });
+  });
+  persistEdits();
+}
+
+function persistEdits(){
+  try { localStorage.setItem("dm_edits", JSON.stringify(state.edits)); } catch(e){}
 }
 
 /* ---------- periods ---------- */
@@ -224,7 +254,8 @@ function saveRowChange(tab, row, patch, ctrl){
       if(!j || !j.ok){ toast("✗ "+(j&&j.error ? j.error : "Could not save change"),true); return; }
       // remember it, then reflect locally
       var key = tab+"|"+row;
-      state.edits[key] = state.edits[key] || {};
+      state.edits[key] = state.edits[key] || {stamp: window.BAKED_AT || ""};
+      state.edits[key].stamp = window.BAKED_AT || "";
       if(typeof patch.paid!=="undefined") state.edits[key].paid = (String(j.paid).toUpperCase()==="TRUE"||j.paid===true);
       if(typeof patch.mode!=="undefined") state.edits[key].mode = j.mode||"";
       if(typeof patch.remarks!=="undefined") state.edits[key].remarks = j.remarks||"";
@@ -238,6 +269,7 @@ function saveRowChange(tab, row, patch, ctrl){
           if(typeof patch.remarks!=="undefined") o.remarks = j.remarks||"";
         }
       });
+      persistEdits();
       toast("Saved to sheet");
       render();
     })
@@ -279,6 +311,7 @@ function deleteOrder(tab, row, customer, btn){
         shifted[nk]=state.edits[k];
       });
       state.edits=shifted;
+      persistEdits();
       toast("Order deleted");
       render();
     })
