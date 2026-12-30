@@ -131,7 +131,9 @@ def main():
             continue
 
         # --- order tabs ---
-        if "customer" not in hm or "product" not in hm:
+        # Only tabs that carry the full order shape (Date + Customer + Product + Total Cost).
+        # Excludes event lists like "New Years Eve Order" (no price/date columns).
+        if not all(k in hm for k in ("date", "customer", "product", "total")):
             continue
         header_row = min(rows)
         tab_month = month_from_tab(name)
