@@ -4,7 +4,7 @@
 
 var API = "https://script.google.com/macros/s/AKfycbzPpdXPwJJOjpLg6au-VFE1aFQujcUmNWr3z3ZF1qNI0GZJjcxkbvKQVmBmJ9HnG5JJ/exec";
 var $ = function(id){ return document.getElementById(id); };
-var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordMonth:"all", soaCustomer:"all", edits:{} };
+var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordMonth:"all", soaCustomer:"all", edits:{}, recentDeletes:{} };
 
 /* ---------- formatting ---------- */
 function num(v){
@@ -291,6 +291,9 @@ function toast(msg, isErr){
 /* ---------- delete an order ---------- */
 function deleteOrder(tab, row, customer, btn){
   if(!API) return;
+  // a re-render can fire the click twice; never delete the shifted row underneath
+  var lockKey = tab+"|"+row;
+  if(state.recentDeletes[lockKey] && (Date.now()-state.recentDeletes[lockKey]) < 15000) return;
   if(!confirm("Delete this order?\n\n"+customer+" — row "+row+" of "+tab+"\n\nThis removes it from your spreadsheet.")) return;
   if(btn){ btn.disabled=true; btn.classList.add("saving"); }
   fetch(API,{method:"POST",body:new URLSearchParams({payload:JSON.stringify({
@@ -312,6 +315,7 @@ function deleteOrder(tab, row, customer, btn){
       });
       state.edits=shifted;
       persistEdits();
+      state.recentDeletes[lockKey]=Date.now();
       toast("Order deleted");
       render();
     })
