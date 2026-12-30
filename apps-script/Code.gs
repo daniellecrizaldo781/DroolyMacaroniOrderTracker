@@ -1,26 +1,19 @@
 /**
- * Drooly Macaroni Order Tracker — Apps Script backend (v2).
- * Finds the real header row by itself (any tab, any title rows above it).
+ * Drooly Macaroni Order Tracker — Apps Script backend (v3).
+ * - finds the order tab + header row automatically
+ * - repairs the broken dropdown validation on the row it appends to
+ *   (the sheet's B75:B1001 list points at ProductList!A75:A1001, which is empty)
+ * - falls back to the ProductList reseller price when no price is given
  *
- * Setup:
- * 1. Open the order spreadsheet -> Extensions -> Apps Script.
- * 2. Paste this file's contents into Code.gs (replace everything).
- * 3. Deploy -> Manage deployments -> pencil -> Version: New version -> Deploy (SAME /exec URL).
- *    (First time only: Deploy -> New deployment -> Web app -> Execute as: Me -> Who has access: Anyone.)
- *
- * Expected headers somewhere in the first ~12 rows of a tab:
- * Date | Customer | Product | Price | Quantity | Total Cost | Payment Status | Mode of Payment
+ * Deploy: Deploy -> Manage deployments -> pencil -> Version: New version -> Deploy (SAME /exec URL)
  */
 
-var SCRIPT_VERSION = 2;
+var SCRIPT_VERSION = 3;
 
 function doGet(e){
-  // Open the /exec URL in a browser to see exactly what this script can see.
   var info = locate();
   return out({
-    ok: true,
-    service: "drooly-order-tracker",
-    v: SCRIPT_VERSION,
+    ok: true, service: "drooly-order-tracker", v: SCRIPT_VERSION,
     sheet: info.sheet ? info.sheet.getName() : null,
     headerRow: info.headerRow || null,
     headers: info.header || null,
@@ -35,12 +28,11 @@ function doPost(e){
     var o = JSON.parse(raw);
 
     var info = locate();
-    if(!info.sheet){
-      var tabs = SpreadsheetApp.getActiveSpreadsheet().getSheets().map(function(s){ return s.getName(); });
-      return out({ok:false, error:"Could not find a header row with Customer + Product. Tabs: " + tabs.join(", "), v:SCRIPT_VERSION});
-    }
+    if(!info.sheet) return out({ok:false, error:"No order tab found (needs Customer + Product headers).", v:SCRIPT_VERSION});
 
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
     var sheet = info.sheet, header = info.header, headerRow = info.headerRow;
+
     function colOf(name){
       for(var i=0;i<header.length;i++){
         var h = String(header[i]).trim().toLowerCase().replace(/[^a-z ]/g,"");
@@ -48,53 +40,105 @@ function doPost(e){
       }
       return -1;
     }
-    var cols = {
+    var C = {
       date: colOf("Date"), customer: colOf("Customer"), product: colOf("Product"),
       price: colOf("Price"), qty: colOf("Quantity"), total: colOf("Total Cost"),
       paid: colOf("Payment Status"), mode: colOf("Mode of Payment")
     };
-    for(var k in cols){
-      if(cols[k] === -1){
-        return out({ok:false, error:"Header row found (row " + headerRow + ") but no '" + k + "' column. Headers seen: " + header.join(" | "), v:SCRIPT_VERSION});
-      }
+    for(var k in C){
+      if(C[k] === -1) return out({ok:false, error:"Header row (row "+headerRow+") has no '"+k+"' column. Headers: "+header.join(" | "), v:SCRIPT_VERSION});
     }
 
-    var date     = String(o.date || "").trim();
-    var customer = String(o.customer || "").trim();
-    var product  = String(o.product || "").trim();
+    var customer = String(o.customer||"").trim();
+    var product  = String(o.product||"").trim();
+    var date     = String(o.date||"").trim();
     if(!customer || !product) return out({ok:false, error:"Customer and product are required.", v:SCRIPT_VERSION});
-    var price = Number(o.price)||0, qty = Number(o.qty)||0;
+
+    var price = Number(o.price)||0;
+    var qty   = Number(o.qty)||0;
+    if(price <= 0) price = resellerPrice(ss, customer, product);
     var total = price * qty;
     var paid  = (o.paid === true || o.paid === "TRUE" || o.paid === "true") ? "TRUE" : "FALSE";
 
-    var lastRow = Math.max(sheet.getLastRow() || 0, headerRow);
-    var target = lastRow + 1;
+    // first empty row from the header down
+    var last = sheet.getLastRow();
+    var target = Math.max(last, headerRow) + 1;
+    for(var r = headerRow + 1; r <= last; r++){
+      if(String(sheet.getRange(r, C.customer).getValue()).trim() === ""){ target = r; break; }
+    }
+
+    // repair dropdown validation on this row so the sheet does not reject the values
+    repairValidation(ss, sheet, target, C);
+
     var width = Math.max(header.length, 8);
     var row = [];
     for(var c=0;c<width;c++) row.push("");
-    row[cols.date-1]     = date;
-    row[cols.customer-1] = customer;
-    row[cols.product-1]  = product;
-    row[cols.price-1]    = price;
-    row[cols.qty-1]      = qty;
-    row[cols.total-1]    = total;
-    row[cols.paid-1]     = paid;
-    row[cols.mode-1]     = String(o.mode||"").trim();
+    row[C.date-1]     = date;
+    row[C.customer-1] = customer;
+    row[C.product-1]  = product;
+    row[C.price-1]    = price;
+    row[C.qty-1]      = qty;
+    row[C.total-1]    = total;
+    row[C.paid-1]     = paid;
+    row[C.mode-1]     = String(o.mode||"").trim();
     sheet.getRange(target, 1, 1, width).setValues([row]);
     SpreadsheetApp.flush();
 
-    var check = sheet.getRange(target, cols.customer).getValue();
-    if(String(check).trim() !== customer){
-      return out({ok:false, error:"The sheet rejected this entry (data validation). Check the allowed values in that column.", v:SCRIPT_VERSION});
+    var check = String(sheet.getRange(target, C.customer).getValue()).trim();
+    if(check !== customer){
+      return out({ok:false, error:"The sheet rejected this entry (data validation).", v:SCRIPT_VERSION});
     }
-
-    return out({ok:true, row:target, sheet:sheet.getName(), v:SCRIPT_VERSION});
+    return out({ok:true, row:target, sheet:sheet.getName(), price:price, total:total, v:SCRIPT_VERSION});
   }catch(err){
     return out({ok:false, error:String(err && err.message || err), v:SCRIPT_VERSION});
   }
 }
 
-/** Find the tab + header row that holds the order columns. */
+/** Reseller price for customer+product from the ProductList tab. */
+function resellerPrice(ss, customer, product){
+  var list = null;
+  var sheets = ss.getSheets();
+  for(var i=0;i<sheets.length;i++){
+    if(sheets[i].getName().toLowerCase() === "productlist"){ list = sheets[i]; break; }
+  }
+  if(!list) return 0;
+  var rows = list.getDataRange().getValues();
+  var head = rows[0];
+  var a=-1,b=-1,c=-1;
+  for(var j=0;j<head.length;j++){
+    var h = String(head[j]).trim().toLowerCase();
+    if(h === "customer name") a = j;
+    if(h === "product name" && b === -1) b = j;
+    if(h === "reseller price") c = j;
+  }
+  if(a<0 || b<0 || c<0) return 0;
+  for(var r=1;r<rows.length;r++){
+    if(String(rows[r][a]).trim() === customer && String(rows[r][b]).trim() === product) return Number(rows[r][c])||0;
+  }
+  return 0;
+}
+
+/** Make sure the target row's Customer/Product cells accept what we write. */
+function repairValidation(ss, sheet, row, C){
+  var list = null;
+  var sheets = ss.getSheets();
+  for(var i=0;i<sheets.length;i++){
+    if(sheets[i].getName().toLowerCase() === "productlist"){ list = sheets[i]; break; }
+  }
+  if(!list) return;
+
+  var custRule = SpreadsheetApp.newDataValidation()
+    .requireValueInRange(list.getRange("A2:A1000"), true)
+    .setAllowInvalid(false).setHelpText("Pick a customer from ProductList.").build();
+  var prodRule = SpreadsheetApp.newDataValidation()
+    .requireValueInRange(list.getRange("B2:B1000"), true)
+    .setAllowInvalid(false).setHelpText("Pick a product from ProductList.").build();
+
+  sheet.getRange(row, C.customer).setDataValidation(custRule);
+  sheet.getRange(row, C.product).setDataValidation(prodRule);
+}
+
+/** Find the tab + header row holding the order columns. */
 function locate(){
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheets = ss.getSheets();
@@ -103,10 +147,10 @@ function locate(){
     var maxRow = Math.min(sh.getLastRow() || 0, 12);
     if(maxRow < 1) continue;
     var maxCol = Math.max(sh.getLastColumn() || 0, 8);
-    var block = sh.getRange(1, 1, maxRow, maxCol).getValues();
+    var block = sh.getRange(1,1,maxRow,maxCol).getValues();
     for(var r=0;r<block.length;r++){
       var cells = block[r].map(function(c){ return String(c).trim().toLowerCase(); });
-      if(cells.indexOf("customer") >= 0 && cells.indexOf("product") >= 0){
+      if(cells.indexOf("customer") >= 0 && cells.indexOf("product") >= 0 && cells.indexOf("total cost") >= 0){
         return {sheet: sh, header: block[r], headerRow: r+1};
       }
     }

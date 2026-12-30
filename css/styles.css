@@ -112,3 +112,10 @@ input:focus,select:focus{outline:3px solid var(--tomato);outline-offset:2px}
   .brand-name{font-size:1rem}
   .soa-sum{margin-left:0;text-align:left}
 }
+
+/* added: extra form + table touches */
+.fnote{font-weight:600;font-size:.75rem;color:var(--tomato-deep);min-height:12px}
+.head-controls{display:flex;gap:10px;flex-wrap:wrap}
+.muted{color:var(--ink-soft);font-style:italic}
+td.tabcell{font-size:.78rem;color:var(--ink-soft);white-space:nowrap}
+select.search{min-width:190px}
