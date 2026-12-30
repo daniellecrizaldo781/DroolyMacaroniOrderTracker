@@ -407,6 +407,8 @@ function headerOf(sh){
 }
 
 function locate(){
+  var MONTH_NAMES = (typeof MONTH_NAMES !== "undefined" && MONTH_NAMES) ? MONTH_NAMES :
+    ["january","february","march","april","may","june","july","august","september","october","november","december"];
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheets = ss.getSheets();
   var best = null;
@@ -414,7 +416,8 @@ function locate(){
     var info = headerOf(sheets[s]);
     if(!info) continue;
     var name = sheets[s].getName().toLowerCase();
-    var isMonth = MONTH_NAMES.some(function(m){ return name.indexOf(m) >= 0; });
+    var months = MONTH_NAMES || [];
+    var isMonth = months.some(function(m){ return name.indexOf(m) >= 0; });
     if(isMonth) return {sheet: sheets[s], header: info.header, headerRow: info.headerRow};
     if(!best) best = {sheet: sheets[s], header: info.header, headerRow: info.headerRow};
   }
