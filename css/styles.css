@@ -159,9 +159,6 @@ input.locked{background:var(--cream-2);color:var(--ink-soft);cursor:not-allowed;
 table.pretty tr.tgroup td{background:#FFF4F9;border-top:1px solid var(--line,var(--cream-2));border-bottom:1px solid var(--cream-2);
   color:var(--brown);font-weight:700;padding-top:7px;padding-bottom:7px}
 td.ind{padding-left:22px !important}
-.paychips{margin-top:-8px}
-.paychips .chip{border-color:#E9C9A8}
-.paychips .chip.active{background:var(--tomato);border-color:var(--tomato)}
 
 /* payment popup */
 .modal{position:fixed;inset:0;background:rgba(46,28,14,.45);display:none;align-items:center;justify-content:center;z-index:80;padding:18px}

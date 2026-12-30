@@ -4,7 +4,7 @@
 
 var API = "https://script.google.com/macros/s/AKfycbw1znSDCln43zzTKCZfzfKryrRTYym1K9GduAGXoVUBHyg-NnBLLdLySK37YSfQYMQ/exec";
 var $ = function(id){ return document.getElementById(id); };
-var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordPeriod:"all", ordPeriodVal:"all", soaCustomer:"all", soaPay:"all", edits:{}, recentDeletes:{} };
+var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordPeriod:"all", ordPeriodVal:"all", soaCustomer:"all", edits:{}, recentDeletes:{} };
 
 /* ---------- formatting ---------- */
 function num(v){
@@ -322,21 +322,6 @@ function renderSOA(){
   });
   $("soaChips").innerHTML=chips;
 
-  // payment filter chips
-  var allOrders = state.orders;
-  var paidCount = allOrders.filter(function(o){ return o.paid; }).length;
-  var unpaidCount = allOrders.length - paidCount;
-  var payChips='<button class="chip'+(state.soaPay==="all"?" active":"")+'" data-pay="all">All orders <span class="c">'+allOrders.length+'</span></button>'+
-    '<button class="chip'+(state.soaPay==="unpaid"?" active":"")+'" data-pay="unpaid">Unpaid <span class="c">'+unpaidCount+'</span></button>'+
-    '<button class="chip'+(state.soaPay==="paid"?" active":"")+'" data-pay="paid">Paid <span class="c">'+paidCount+'</span></button>';
-  if($("soaPayChips")) $("soaPayChips").innerHTML=payChips;
-
-  function payMatch(o){
-    if(state.soaPay==="paid") return o.paid;
-    if(state.soaPay==="unpaid") return !o.paid;
-    return true;
-  }
-
   var show = state.soaCustomer==="all" ? customers : [state.soaCustomer];
   var html="";
   show.forEach(function(c){
@@ -354,7 +339,7 @@ function renderSOA(){
     d.remaining = Math.max(0, d.sales - d.paidAmt);
     d.partCount = custOrders.filter(function(o){ return payState(o)==="partial"; }).length;
 
-    var mine = state.orders.filter(function(o){ return o.customer===c && payMatch(o); })
+    var mine = state.orders.filter(function(o){ return o.customer===c; })
       .sort(function(a,b){ return (a.date||"").localeCompare(b.date||"") || a.row-b.row; });
 
     var openCount = custOrders.filter(function(o){ return remainingOf(o) > 0.005; }).length;
@@ -412,7 +397,7 @@ function renderSOA(){
         ' <span class="payamt">billed '+peso(shown)+'</span></td><td class="n"></td><td class="n">'+peso(remShown)+'</td><td class="n">'+peso(paidShown)+'</td><td colspan="3"></td></tr>';
       html+='</tbody></table></div>';
     }else{
-      html+='<div class="soa-body"><span class="sub">No '+(state.soaPay==="all"?"":state.soaPay+" ")+'orders for this customer.</span></div>';
+      html+='<div class="soa-body"><span class="sub">No orders for this customer.</span></div>';
     }
     html+='</div>';
   });
@@ -862,12 +847,6 @@ document.addEventListener("DOMContentLoaded",function(){
     var b=ev.target.closest(".chip");
     if(!b || !b.dataset.cust) return;
     state.soaCustomer=b.dataset.cust;
-    renderSOA();
-  });
-  $("soaPayChips").addEventListener("click",function(ev){
-    var b=ev.target.closest(".chip");
-    if(!b || !b.dataset.pay) return;
-    state.soaPay=b.dataset.pay;
     renderSOA();
   });
 
