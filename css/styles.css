@@ -325,3 +325,10 @@ input.locked{background:#FFF1B8;border-color:#FFC72C}
 .site-footer{background:#E31B23;color:#fff;border-top:5px solid #B3141B}
 .site-footer a{color:#FFC72C}
 .flogo{background:#fff;border-radius:999px;padding:3px 6px}
+
+/* contrast fixes */
+.site-footer .container{color:#fff}
+.site-footer a{color:#FFC72C;text-decoration:underline}
+.fnote{color:#8A5A00}
+.total-preview{color:#12315F}
+.total-preview strong{color:#E31B23}
