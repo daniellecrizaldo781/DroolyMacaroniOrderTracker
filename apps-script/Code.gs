@@ -1,14 +1,15 @@
 /**
- * Drooly Macaroni Order Tracker — Apps Script backend (v5 — adds Remarks).
+ * Drooly Macaroni Order Tracker — Apps Script backend (v6 — adds delete).
  *
  * Two actions, both POSTed as  payload={"action":"...", ...} :
  *   append : add a new order row            {action, date, customer, product, price, qty, paid, mode}
- *   update : set paid / mode on one row     {action, tab, row, paid, mode}
+ *   update : set paid / mode / remarks      {action, tab, row, paid, mode, remarks, customer}
+ *   delete : remove an order row            {action, tab, row, customer}
  *
  * Deploy: Deploy -> Manage deployments -> pencil -> Version: New version -> Deploy (SAME /exec URL)
  */
 
-var SCRIPT_VERSION = 5;
+var SCRIPT_VERSION = 6;
 var MONTH_NAMES = ["january","february","march","april","may","june","july","august","september","october","november","december"];
 
 function doGet(e){
@@ -29,6 +30,7 @@ function doPost(e){
     var o = JSON.parse(raw);
     var action = String(o.action || "append").toLowerCase();
     if(action === "update") return updateRow(o);
+    if(action === "delete") return deleteRow(o);
     return appendRow(o);
   }catch(err){
     return out({ok:false, error:String(err && err.message || err), v:SCRIPT_VERSION});
@@ -47,6 +49,10 @@ function updateRow(o){
 
   var row = Number(o.row) || 0;
   if(row <= info.headerRow) return out({ok:false, error:"Bad row number: " + o.row, v:SCRIPT_VERSION});
+
+  // the sheet may have shifted since this page loaded — refuse to write the wrong row
+  var guard = rowGuard(sheet, row, C, o.customer);
+  if(!guard.ok) return out({ok:false, error:guard.error, v:SCRIPT_VERSION});
 
   if(typeof o.paid !== "undefined"){
     var paid = (o.paid === true || o.paid === "TRUE" || o.paid === "true") ? "TRUE" : "FALSE";
@@ -67,6 +73,39 @@ function updateRow(o){
     remarks: C.remarks > 0 ? String(sheet.getRange(row, C.remarks).getValue()).trim() : "",
     v:SCRIPT_VERSION
   });
+}
+
+/* ---------- delete an order row ---------- */
+function deleteRow(o){
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = sheetByName(ss, o.tab);
+  if(!sheet) return out({ok:false, error:"Sheet tab not found: " + o.tab, v:SCRIPT_VERSION});
+
+  var info = headerOf(sheet);
+  if(!info) return out({ok:false, error:"No order header row in " + o.tab, v:SCRIPT_VERSION});
+  var C = columnMap(info.header);
+
+  var row = Number(o.row) || 0;
+  if(row <= info.headerRow) return out({ok:false, error:"Bad row number: " + o.row, v:SCRIPT_VERSION});
+
+  var guard = rowGuard(sheet, row, C, o.customer);
+  if(!guard.ok) return out({ok:false, error:guard.error, v:SCRIPT_VERSION});
+
+  var who = guard.value;
+  sheet.deleteRow(row);
+  SpreadsheetApp.flush();
+
+  return out({ok:true, action:"delete", row:row, customer:who, sheet:sheet.getName(), v:SCRIPT_VERSION});
+}
+
+/* ---------- make sure a row number still points at the order we think ---------- */
+function rowGuard(sheet, row, C, expectedCustomer){
+  var actual = String(sheet.getRange(row, C.customer).getValue()).trim();
+  if(!actual) return {ok:false, error:"Row " + row + " is already empty — refresh the page."};
+  if(expectedCustomer && actual !== String(expectedCustomer).trim()){
+    return {ok:false, error:"Row " + row + " now holds \"" + actual + "\" instead of \"" + expectedCustomer + "\" — refresh the page and try again."};
+  }
+  return {ok:true, value:actual};
 }
 
 /* ---------- append a new order ---------- */

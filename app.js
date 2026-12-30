@@ -138,10 +138,11 @@ function renderOrders(){
       '<td><input type="checkbox" class="paidbox" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'"'+(o.paid?" checked":"")+'></td>'+
       '<td><select class="modesel" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'">'+modeOptions(o.mode)+'</select></td>'+
       '<td><input type="text" class="reminput" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" value="'+esc(o.remarks)+'" placeholder="add note…"></td>'+
+      '<td><button type="button" class="delbtn" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" data-cust="'+esc(o.customer)+'" title="Delete this order">🗑</button></td>'+
       '</tr>';
   });
-  html+='<tr class="totalrow"><td colspan="6">Total — '+rows.length+' orders</td><td class="n">'+peso(tot)+'</td><td colspan="3"></td></tr>';
-  if(!rows.length) html='<tr><td colspan="10" class="sub">No orders found.</td></tr>';
+  html+='<tr class="totalrow"><td colspan="6">Total — '+rows.length+' orders</td><td class="n">'+peso(tot)+'</td><td colspan="4"></td></tr>';
+  if(!rows.length) html='<tr><td colspan="11" class="sub">No orders found.</td></tr>';
   $("ordTable").querySelector("tbody").innerHTML=html;
 }
 
@@ -215,7 +216,7 @@ function saveRowChange(tab, row, patch, ctrl){
   if(!API){ return; }
   if(ctrl){ ctrl.disabled=true; ctrl.classList.add("saving"); }
   fetch(API,{method:"POST",body:new URLSearchParams({payload:JSON.stringify({
-    action:"update", tab:tab, row:row, paid:patch.paid, mode:patch.mode, remarks:patch.remarks
+    action:"update", tab:tab, row:row, customer:patch.customer||"", paid:patch.paid, mode:patch.mode, remarks:patch.remarks
   })})})
     .then(function(r){ return r.text(); })
     .then(function(t){
@@ -253,6 +254,36 @@ function toast(msg, isErr){
   el.className="toast show"+(isErr?" err":"");
   clearTimeout(toastTimer);
   toastTimer=setTimeout(function(){ el.className="toast"; }, 2200);
+}
+
+/* ---------- delete an order ---------- */
+function deleteOrder(tab, row, customer, btn){
+  if(!API) return;
+  if(!confirm("Delete this order?\n\n"+customer+" — row "+row+" of "+tab+"\n\nThis removes it from your spreadsheet.")) return;
+  if(btn){ btn.disabled=true; btn.classList.add("saving"); }
+  fetch(API,{method:"POST",body:new URLSearchParams({payload:JSON.stringify({
+    action:"delete", tab:tab, row:row, customer:customer
+  })})})
+    .then(function(r){ return r.text(); })
+    .then(function(txt){
+      var j=null; try{ j=JSON.parse(txt); }catch(e){}
+      if(!j || !j.ok){ toast("✗ "+(j&&j.error?j.error:"Could not delete"),true); return; }
+      // drop it locally and shift the rows below it up by one
+      state.orders = state.orders.filter(function(o){ return !(o.tab===tab && o.row===row); });
+      state.orders.forEach(function(o){ if(o.tab===tab && o.row>row) o.row--; });
+      var shifted={};
+      Object.keys(state.edits).forEach(function(k){
+        var parts=k.split("|"), ktab=parts[0], krow=+parts[1];
+        var nk = (ktab===tab && krow>row) ? ktab+"|"+(krow-1) : k;
+        if(ktab===tab && krow===row) return;
+        shifted[nk]=state.edits[k];
+      });
+      state.edits=shifted;
+      toast("Order deleted");
+      render();
+    })
+    .catch(function(){ toast("✗ Network error while deleting",true); })
+    .then(function(){ if(btn){ btn.disabled=false; btn.classList.remove("saving"); } });
 }
 
 /* ---------- add order form ---------- */
@@ -412,6 +443,11 @@ document.addEventListener("DOMContentLoaded",function(){
     }else if(t.classList.contains("reminput")){
       saveRowChange(t.dataset.tab, +t.dataset.row, {remarks:t.value}, t);
     }
+  });
+
+  document.addEventListener("click",function(ev){
+    var btn=ev.target.closest(".delbtn");
+    if(btn) deleteOrder(btn.dataset.tab, +btn.dataset.row, btn.dataset.cust, btn);
   });
 
   // SOA customer chips

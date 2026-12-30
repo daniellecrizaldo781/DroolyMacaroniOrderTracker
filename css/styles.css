@@ -148,3 +148,9 @@ input.locked{background:var(--cream-2);color:var(--ink-soft);cursor:not-allowed;
 .reminput:focus{border-color:var(--cheese-deep);outline:none}
 .reminput.saving{opacity:.5}
 .frow label.wide{flex:1 1 100%}
+
+/* delete button */
+.delbtn{border:2px solid #F3C9BF;background:#FFF3EF;color:#C0392B;font-size:.95rem;line-height:1;
+  padding:5px 9px;border-radius:9px;cursor:pointer;transition:all .15s ease}
+.delbtn:hover{background:#C0392B;color:#fff;border-color:#C0392B}
+.delbtn.saving{opacity:.45}
