@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 
-var API = "https://script.google.com/macros/s/AKfycbyMkslHsRWprOlF2bYybyQb70XlJeuQengmriEXz_W7jbUE3HYQawABitWy-PUpsaN5/exec";
+var API = "https://script.google.com/macros/s/AKfycbzAkYvribFlApbHqBOiaGaVHxwnK7ESfJmQK7wHJK_Nh0BKr-eNC13BlJvpx80DYxl7/exec";
 var $ = function(id){ return document.getElementById(id); };
 var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", soaCustomer:"all" };
 
@@ -218,7 +218,10 @@ function saveRowChange(tab, row, patch, ctrl){
       // reflect locally
       state.orders.forEach(function(o){
         if(o.tab===tab && o.row===row){
-          if(typeof patch.paid!=="undefined") o.paid = (j.paid==="TRUE"||j.paid===true);
+          if(typeof patch.paid!=="undefined"){
+            var pv = String(j.paid).trim().toUpperCase();
+            o.paid = (j.paid===true || pv==="TRUE" || pv==="1");
+          }
           if(typeof patch.mode!=="undefined") o.mode = j.mode||"";
         }
       });
