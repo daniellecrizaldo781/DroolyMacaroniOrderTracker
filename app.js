@@ -4,7 +4,7 @@
 
 var API = "https://script.google.com/macros/s/AKfycby99mHLpv84EjVKk2lzJ-B6Oxkl3jzbKE_r6x9ndiYSOIhhDGBFllnstV83W-bIVsao/exec";
 var $ = function(id){ return document.getElementById(id); };
-var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordMonth:"all", soaCustomer:"all", edits:{}, recentDeletes:{} };
+var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordMonth:"all", soaCustomer:"all", soaPay:"all", edits:{}, recentDeletes:{} };
 
 /* ---------- formatting ---------- */
 function num(v){
@@ -260,6 +260,21 @@ function renderSOA(){
   });
   $("soaChips").innerHTML=chips;
 
+  // payment filter chips
+  var allOrders = state.orders;
+  var paidCount = allOrders.filter(function(o){ return o.paid; }).length;
+  var unpaidCount = allOrders.length - paidCount;
+  var payChips='<button class="chip'+(state.soaPay==="all"?" active":"")+'" data-pay="all">All orders <span class="c">'+allOrders.length+'</span></button>'+
+    '<button class="chip'+(state.soaPay==="unpaid"?" active":"")+'" data-pay="unpaid">Unpaid <span class="c">'+unpaidCount+'</span></button>'+
+    '<button class="chip'+(state.soaPay==="paid"?" active":"")+'" data-pay="paid">Paid <span class="c">'+paidCount+'</span></button>';
+  if($("soaPayChips")) $("soaPayChips").innerHTML=payChips;
+
+  function payMatch(o){
+    if(state.soaPay==="paid") return o.paid;
+    if(state.soaPay==="unpaid") return !o.paid;
+    return true;
+  }
+
   var show = state.soaCustomer==="all" ? customers : [state.soaCustomer];
   var html="";
   show.forEach(function(c){
@@ -270,23 +285,42 @@ function renderSOA(){
     var notes=[];
     state.orders.forEach(function(o){ if(o.customer===c && o.remarks && notes.indexOf(o.remarks)<0) notes.push(o.remarks); });
     if(notes.length) meta.push("📝 "+notes.join(" · "));
+
+    var mine = state.orders.filter(function(o){ return o.customer===c && payMatch(o); })
+      .sort(function(a,b){ return (a.date||"").localeCompare(b.date||"") || a.row-b.row; });
+
     html+='<div class="soa"><div class="soa-head">'+
       '<span class="avatar">'+esc(c.slice(0,1).toUpperCase())+'</span>'+
       '<span><div class="soa-name">'+esc(c)+'</div><div class="soa-meta">'+meta.filter(Boolean).join(" · ")+'</div></span>'+
       '<span class="soa-sum"><span class="v">'+peso(d.unpaidAmt)+'</span><br><span class="l">'+
       (d.unpaid ? d.unpaid+" unpaid order"+(d.unpaid>1?"s":"") : "fully paid")+' · total '+peso(d.sales)+'</span></span></div>';
-    if(d.unpaid){
-      html+='<div class="soa-body"><table class="pretty"><thead><tr><th>Date</th><th>Sheet tab</th><th>Product</th><th class="n">Qty</th><th class="n">Amount</th><th>Paid</th><th>Mode of Payment</th><th>Remarks</th></tr></thead><tbody>';
-      state.orders.forEach(function(o){
-        if(o.customer===c && !o.paid){
-          html+='<tr><td>'+fmtDate(o.date)+'</td><td class="tabcell">'+esc(o.tab)+'</td><td>'+esc(o.product)+'</td>'+
-            '<td class="n">'+o.qty+'</td><td class="n">'+peso(o.total)+'</td>'+
-            '<td><input type="checkbox" class="paidbox" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'"></td>'+
+
+    if(mine.length){
+      // group by date so every order from the same day sits together under one subtotal
+      var groups=[];
+      mine.forEach(function(o){
+        if(!groups.length || groups[groups.length-1].date!==o.date) groups.push({date:o.date, items:[]});
+        groups[groups.length-1].items.push(o);
+      });
+      html+='<div class="soa-body"><table class="pretty"><thead><tr>'+
+        '<th>Product</th><th class="n">Qty</th><th class="n">Amount</th><th>Paid</th><th>Mode of Payment</th><th>Remarks</th>'+
+        '</tr></thead><tbody>';
+      groups.forEach(function(g){
+        var sub=g.items.reduce(function(s,o){ return s+o.total; },0);
+        html+='<tr class="tgroup"><td colspan="2"><b>'+fmtDate(g.date)+'</b> <span class="sub">· '+g.items.length+' order'+(g.items.length>1?"s":"")+'</span></td>'+
+          '<td class="n">'+peso(sub)+'</td><td colspan="3"></td></tr>';
+        g.items.forEach(function(o){
+          html+='<tr><td class="ind">'+esc(o.product)+'</td><td class="n">'+o.qty+'</td><td class="n">'+peso(o.total)+'</td>'+
+            '<td><input type="checkbox" class="paidbox" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'"'+(o.paid?" checked":"")+'></td>'+
             '<td><select class="modesel" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'">'+modeOptions(o.mode)+'</select></td>'+
             '<td><input type="text" class="reminput" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" value="'+esc(o.remarks)+'" placeholder="add note…"></td></tr>';
-        }
+        });
       });
+      var shown=mine.reduce(function(s,o){ return s+o.total; },0);
+      html+='<tr class="totalrow"><td>Total · '+mine.length+' order'+(mine.length>1?"s":"")+'</td><td class="n"></td><td class="n">'+peso(shown)+'</td><td colspan="3"></td></tr>';
       html+='</tbody></table></div>';
+    }else{
+      html+='<div class="soa-body"><span class="sub">No '+(state.soaPay==="all"?"":state.soaPay+" ")+'orders for this customer.</span></div>';
     }
     html+='</div>';
   });
@@ -551,8 +585,14 @@ document.addEventListener("DOMContentLoaded",function(){
   // SOA customer chips
   $("soaChips").addEventListener("click",function(ev){
     var b=ev.target.closest(".chip");
-    if(!b) return;
+    if(!b || !b.dataset.cust) return;
     state.soaCustomer=b.dataset.cust;
+    renderSOA();
+  });
+  $("soaPayChips").addEventListener("click",function(ev){
+    var b=ev.target.closest(".chip");
+    if(!b || !b.dataset.pay) return;
+    state.soaPay=b.dataset.pay;
     renderSOA();
   });
 
