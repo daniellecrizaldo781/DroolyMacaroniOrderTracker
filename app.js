@@ -4,7 +4,7 @@
 
 var API = "https://script.google.com/macros/s/AKfycbz2Qcrw1Qkn5z7juJtkbcmHOHWDXQ-NK9wf2TsESVRSowuLBR49wQSiUsGnEqZIi2yF/exec";
 var $ = function(id){ return document.getElementById(id); };
-var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordMonth:"all", soaCustomer:"all" };
+var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordMonth:"all", soaCustomer:"all", edits:{} };
 
 /* ---------- formatting ---------- */
 function num(v){
@@ -221,7 +221,12 @@ function saveRowChange(tab, row, patch, ctrl){
     .then(function(t){
       var j=null; try{ j=JSON.parse(t); }catch(e){}
       if(!j || !j.ok){ toast("✗ "+(j&&j.error ? j.error : "Could not save change"),true); return; }
-      // reflect locally
+      // remember it, then reflect locally
+      var key = tab+"|"+row;
+      state.edits[key] = state.edits[key] || {};
+      if(typeof patch.paid!=="undefined") state.edits[key].paid = (String(j.paid).toUpperCase()==="TRUE"||j.paid===true);
+      if(typeof patch.mode!=="undefined") state.edits[key].mode = j.mode||"";
+      if(typeof patch.remarks!=="undefined") state.edits[key].remarks = j.remarks||"";
       state.orders.forEach(function(o){
         if(o.tab===tab && o.row===row){
           if(typeof patch.paid!=="undefined"){
