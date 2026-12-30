@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Drooly Macaroni · Order Tracker</title>
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="css/styles.css?v=20270102a">
+<link rel="stylesheet" href="css/styles.css?v=20270103a">
 </head>
 <body>
 <header class="site-header">
@@ -78,7 +78,13 @@
     <h1>All Orders</h1>
     <div class="head-controls">
       <input id="ordSearch" class="search" type="search" placeholder="Search customer or product…">
-      <select id="ordMonth" class="search"></select>
+      <select id="ordPeriod" class="search">
+        <option value="all">All dates</option>
+        <option value="day">Daily</option>
+        <option value="week">Weekly</option>
+        <option value="month">Monthly</option>
+      </select>
+      <select id="ordPeriodVal" class="search"></select>
       <select id="ordTab" class="search"></select>
     </div>
   </div>
@@ -149,7 +155,7 @@
   </div>
 </footer>
 
-<script src="data/orders.js?v=20270102a"></script>
-<script src="app.js?v=20270102a"></script>
+<script src="data/orders.js?v=20270103a"></script>
+<script src="app.js?v=20270103a"></script>
 </body>
 </html>

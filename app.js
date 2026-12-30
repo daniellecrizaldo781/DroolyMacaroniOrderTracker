@@ -4,7 +4,7 @@
 
 var API = "https://script.google.com/macros/s/AKfycby99mHLpv84EjVKk2lzJ-B6Oxkl3jzbKE_r6x9ndiYSOIhhDGBFllnstV83W-bIVsao/exec";
 var $ = function(id){ return document.getElementById(id); };
-var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordMonth:"all", soaCustomer:"all", soaPay:"all", edits:{}, recentDeletes:{} };
+var state = { view:"overview", scope:"month", orders:[], cat:{customers:[],products:[],modes:[],priceMap:{}}, tab:"all", ordPeriod:"all", ordPeriodVal:"all", soaCustomer:"all", soaPay:"all", edits:{}, recentDeletes:{} };
 
 /* ---------- formatting ---------- */
 function num(v){
@@ -210,6 +210,42 @@ function renderOverview(){
 }
 
 /* ---------- orders ---------- */
+function inOrderPeriod(o){
+  if(state.ordPeriod === "all" || state.ordPeriodVal === "all") return true;
+  var d = o.date || "";
+  if(!d) return false;
+  if(state.ordPeriod === "day")   return d === state.ordPeriodVal;
+  if(state.ordPeriod === "week")  return weekStart(d) === state.ordPeriodVal;
+  return d.slice(0,7) === state.ordPeriodVal;
+}
+
+/** Options for the second dropdown, based on the chosen period type. */
+function renderPeriodOptions(){
+  var sel = $("ordPeriodVal");
+  if(!sel) return;
+  var vals = [];
+  state.orders.forEach(function(o){
+    if(!o.date) return;
+    var k = state.ordPeriod === "day" ? o.date
+          : state.ordPeriod === "week" ? weekStart(o.date)
+          : o.date.slice(0,7);
+    if(k && vals.indexOf(k) < 0) vals.push(k);
+  });
+  vals.sort().reverse();
+
+  if(state.ordPeriod === "all"){
+    state.ordPeriodVal = "all";
+    sel.innerHTML = '<option value="all">All</option>';
+    sel.disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  if(state.ordPeriodVal === "all" || vals.indexOf(state.ordPeriodVal) < 0) state.ordPeriodVal = vals[0] || "all";
+  sel.innerHTML = vals.map(function(v){
+    return '<option value="'+v+'"'+(v===state.ordPeriodVal?" selected":"")+'>'+esc(labelFor(v, state.ordPeriod))+'</option>';
+  }).join('') || '<option value="all">No dates</option>';
+}
+
 function modeOptions(selected){
   var modes=["Cash","Gcash","Maribank"];
   (state.cat.modes||[]).forEach(function(m){ if(modes.indexOf(m)<0) modes.push(m); });
@@ -223,7 +259,7 @@ function renderOrders(){
   var q=($("ordSearch").value||"").toLowerCase();
   var rows=state.orders.filter(function(o){
     if(state.tab!=="all" && o.tab!==state.tab) return false;
-    if(state.ordMonth!=="all" && (o.date||"").slice(0,7)!==state.ordMonth) return false;
+    if(!inOrderPeriod(o)) return false;
     return !q || o.customer.toLowerCase().indexOf(q)>=0 || o.product.toLowerCase().indexOf(q)>=0;
   }).sort(function(x,y){ return (x.date||"").localeCompare(y.date||"") || x.row-y.row; }).reverse();
   var html="",tot=0;
@@ -241,7 +277,7 @@ function renderOrders(){
       '<td><button type="button" class="delbtn" data-tab="'+esc(o.tab)+'" data-row="'+o.row+'" data-cust="'+esc(o.customer)+'" title="Delete this order">🗑</button></td>'+
       '</tr>';
   });
-  html+='<tr class="totalrow"><td colspan="6">Total — '+rows.length+' orders</td><td class="n">'+peso(tot)+'</td><td colspan="4"></td></tr>';
+  html+='<tr class="totalrow"><td colspan="6">Total — '+rows.length+' order'+(rows.length===1?"":"s")+'</td><td class="n">'+peso(tot)+'</td><td colspan="4"></td></tr>';
   if(!rows.length) html='<tr><td colspan="11" class="sub">No orders found.</td></tr>';
   $("ordTable").querySelector("tbody").innerHTML=html;
 }
@@ -633,22 +669,7 @@ function refreshTabOptions(){
     sel.innerHTML='<option value="all">All sheet tabs</option>'+
       tabs.map(function(t){ return '<option value="'+esc(t)+'"'+(t===keep?" selected":"")+'>'+esc(t)+'</option>'; }).join('');
   }
-  var months=[];
-  state.orders.forEach(function(o){
-    var m=(o.date||"").slice(0,7);
-    if(m && months.indexOf(m)<0) months.push(m);
-  });
-  months.sort().reverse();
-  var msel=$("ordMonth");
-  if(msel){
-    var keepM = state.ordMonth;
-    if(keepM!=="all" && months.indexOf(keepM)<0) keepM = "all";
-    state.ordMonth = keepM;
-    msel.innerHTML='<option value="all">All months</option>'+
-      months.map(function(m){
-        return '<option value="'+m+'"'+(m===keepM?" selected":"")+'>'+esc(labelFor(m,"month"))+'</option>';
-      }).join('');
-  }
+  renderPeriodOptions();
 }
 
 function boot(){
@@ -681,7 +702,13 @@ document.addEventListener("DOMContentLoaded",function(){
   });
   $("ordSearch").addEventListener("input",renderOrders);
   $("ordTab").addEventListener("change",function(){ state.tab=this.value; renderOrders(); });
-  $("ordMonth").addEventListener("change",function(){ state.ordMonth=this.value; renderOrders(); });
+  $("ordPeriod").addEventListener("change",function(){
+    state.ordPeriod = this.value;
+    state.ordPeriodVal = "all";
+    renderPeriodOptions();
+    renderOrders();
+  });
+  $("ordPeriodVal").addEventListener("change",function(){ state.ordPeriodVal=this.value; renderOrders(); });
 
   // paid checkbox / mode select (orders + SOA tables)
   document.addEventListener("change",function(ev){
