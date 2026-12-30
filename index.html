@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Drooly Macaroni · Order Tracker</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="css/styles.css?v=1">
+</head>
+<body>
+<header class="site-header">
+  <div class="container head-row">
+    <a class="brand" href="https://droolymacaroni.com/" target="_blank" rel="noopener">
+      <img class="logo" src="images/logo.png" alt="Drooly Macaroni logo">
+      <span class="brand-name">Drooly Macaroni <em>Order Tracker</em></span>
+    </a>
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-view="overview">Overview</button>
+      <button class="tab" data-view="orders">Orders</button>
+      <button class="tab" data-view="accounts">Statement of Account</button>
+      <button class="tab" data-view="add">+ Add Order</button>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+
+<!-- ============ OVERVIEW ============ -->
+<section id="view-overview" class="view">
+  <div class="page-head">
+    <h1>Order Overview</h1>
+    <span class="sub" id="ovUpdated"></span>
+  </div>
+
+  <div class="scope pills">
+    <button class="pill active" data-scope="day">Daily</button>
+    <button class="pill" data-scope="week">Weekly</button>
+    <button class="pill" data-scope="month">Monthly</button>
+  </div>
+
+  <div class="kpi-grid" id="ovKpis"></div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>Orders per <span id="ovUnitLabel">day</span></h3>
+      <div class="bars" id="ovOrdersChart"></div>
+    </div>
+    <div class="card">
+      <h3>Sales per <span id="ovSalesUnitLabel">day</span></h3>
+      <div class="bars" id="ovSalesChart"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Top customers — this <span id="ovTopLabel">day</span></h3>
+    <div id="ovTop" class="tblwrap"></div>
+  </div>
+</section>
+
+<!-- ============ ORDERS ============ -->
+<section id="view-orders" class="view hidden">
+  <div class="page-head">
+    <h1>All Orders</h1>
+    <input id="ordSearch" class="search" type="search" placeholder="Search customer or product…">
+  </div>
+  <div class="card">
+    <div class="tblwrap">
+      <table class="pretty" id="ordTable">
+        <thead>
+          <tr><th>Date</th><th>Customer</th><th>Product</th><th class="n">Price</th><th class="n">Qty</th><th class="n">Total Cost</th><th>Status</th><th>Mode of Payment</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ STATEMENT OF ACCOUNT ============ -->
+<section id="view-accounts" class="view hidden">
+  <div class="page-head">
+    <h1>Statement of Account</h1>
+    <span class="sub">Per-customer balance — unpaid orders are your receivables.</span>
+  </div>
+  <div class="kpi-grid" id="soaKpis"></div>
+  <div id="soaList"></div>
+</section>
+
+<!-- ============ ADD ORDER ============ -->
+<section id="view-add" class="view hidden">
+  <div class="page-head"><h1>Add an Order</h1></div>
+  <div class="card formcard">
+    <form id="addForm">
+      <div class="frow">
+        <label>Date <input type="date" id="fDate" required></label>
+        <label>Customer <input type="text" id="fCustomer" required placeholder="Customer name"></label>
+      </div>
+      <div class="frow">
+        <label>Product
+          <select id="fProduct" required>
+            <option value="">— pick a product —</option>
+            <option value="Baked Mac Tray" data-price="800">Baked Mac Tray</option>
+            <option value="Baked Mac Tub" data-price="140">Baked Mac Tub</option>
+            <option value="Lasagna Tray" data-price="800">Lasagna Tray</option>
+            <option value="Lasagna Tub" data-price="140">Lasagna Tub</option>
+            <option value="__custom">Other…</option>
+          </select>
+        </label>
+        <label id="fCustomWrap" class="hidden">Product name <input type="text" id="fCustomProduct"></label>
+        <label>Price (₱) <input type="number" id="fPrice" step="0.01" min="0" required></label>
+        <label>Quantity <input type="number" id="fQty" step="1" min="1" value="1" required></label>
+      </div>
+      <div class="frow">
+        <label class="check"><input type="checkbox" id="fPaid"> Paid</label>
+        <label>Mode of Payment <input type="text" id="fMode" placeholder="e.g. GCash, Cash, Bank"></label>
+      </div>
+      <div class="total-preview">Total Cost: <strong id="fTotal">₱0.00</strong></div>
+      <button type="submit" class="btn btn-primary" id="addBtn">Save Order</button>
+      <span id="addMsg" class="msg"></span>
+    </form>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <img src="images/logo.png" alt="" class="flogo">
+    <span>Drooly Macaroni · Order Tracker · <a href="https://droolymacaroni.com/" target="_blank" rel="noopener">droolymacaroni.com</a> · Alfonso, Cavite</span>
+  </div>
+</footer>
+
+<script src="data/orders.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
