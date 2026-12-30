@@ -212,3 +212,116 @@ td.ind{padding-left:22px !important}
 .payset.partial{background:#FFF6E0;border-color:#F2DCA6;color:#B4760B}
 .payset.paid{background:var(--green-bg);border-color:#BFE3C7;color:var(--green)}
 .payset.paid span{color:#2F8A45}
+
+
+/* ============================================================
+   LITTLE TIKES THEME — chunky primary colours, pill shapes,
+   rounded type, yellow page. Overrides the Drooly palette.
+   ============================================================ */
+:root{
+  --cream:#FFD23F;          /* page background (yellow) */
+  --cream-2:#FFE38A;
+  --paper:#FFFFFF;
+  --ink:#14213D;
+  --ink-soft:#3F5183;
+  --cheese:#FFC72C;
+  --cheese-deep:#E31B23;    /* Little Tikes red — primary action */
+  --tomato:#0052A5;         /* Little Tikes blue — hover / active */
+  --tomato-deep:#003E7E;
+  --brown:#12315F;
+  --green:#1E7F3C;
+  --green-bg:#E6F7EA;
+  --radius:28px;
+  --radius-sm:18px;
+  --shadow-sm:0 4px 0 rgba(150,100,0,.18);
+  --shadow-md:0 7px 0 rgba(150,100,0,.22);
+  --shadow-lg:0 10px 0 rgba(150,100,0,.25);
+  --font:"Nunito","Baloo 2","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+}
+body{background:var(--cream);color:var(--ink);font-weight:700}
+h1,h2,h3,.brand-name,.kpi .val{font-family:"Baloo 2","Nunito",var(--font)}
+h1{font-weight:800;letter-spacing:-.01em;color:var(--brown)}
+
+/* header = red pill bar */
+.site-header{background:#E31B23;border-bottom:5px solid #B3141B;box-shadow:0 6px 0 rgba(150,20,25,.35)}
+.brand{background:#fff;border-radius:999px;padding:5px 20px 5px 8px;box-shadow:0 4px 0 rgba(0,0,0,.15)}
+.logo{height:42px}
+.brand-name{color:#E31B23;font-weight:800}
+.brand-name em{color:#0052A5;font-weight:800}
+.tab{background:#fff;color:#E31B23;border:3px solid #fff;border-radius:999px;font-weight:900;
+  text-transform:uppercase;letter-spacing:.04em;font-size:.8rem;padding:9px 18px;box-shadow:0 4px 0 rgba(0,0,0,.16)}
+.tab:hover{background:#FFE38A;transform:translateY(-2px)}
+.tab.active{background:#0052A5;border-color:#00417F;color:#fff;box-shadow:0 4px 0 #00305F}
+
+/* cards: thick rounded plastic */
+.card{background:#fff;border:4px solid #E31B23;border-radius:var(--radius);box-shadow:0 7px 0 rgba(150,100,0,.22);padding:22px 24px}
+.card h3{color:#12315F;font-size:1.15rem}
+.grid2 .card:nth-child(2){border-color:#0052A5}
+
+/* KPI cards */
+.kpi{background:#fff;border:3px solid #12315F;border-left:12px solid #E31B23;border-radius:22px;box-shadow:0 5px 0 rgba(150,100,0,.2);padding:16px 20px}
+.kpi:nth-child(2){border-left-color:#0052A5}
+.kpi:nth-child(3){border-left-color:#FFC72C}
+.kpi:nth-child(4){border-left-color:#1E7F3C}
+.kpi .lab{color:#3F5183;font-weight:900;letter-spacing:.06em}
+.kpi .val{color:#12315F;font-size:1.7rem;font-weight:800}
+.kpi .note{font-weight:700}
+
+/* filters as chunky chips */
+.pill,.chip{background:#fff;border:3px solid #0052A5;color:#0052A5;border-radius:999px;font-weight:900;
+  text-transform:uppercase;letter-spacing:.03em;font-size:.78rem;padding:8px 16px;box-shadow:0 4px 0 rgba(0,0,0,.12)}
+.pill:hover,.chip:hover{background:#E8F0FA;transform:translateY(-2px)}
+.pill.active,.chip.active{background:#0052A5;border-color:#00417F;color:#fff;box-shadow:0 4px 0 #00305F}
+.chip .c{opacity:.85;font-weight:800}
+.pill.active{background:#E31B23;border-color:#B3141B;box-shadow:0 4px 0 #8E0F15}
+
+/* tables */
+table.pretty th{background:#0052A5;color:#fff;border:none;font-weight:900;text-transform:uppercase;letter-spacing:.05em;font-size:.72rem}
+table.pretty th:first-child{border-top-left-radius:16px}
+table.pretty th:last-child{border-top-right-radius:16px}
+table.pretty td{border-bottom:2px solid #FFE9A8;font-weight:700}
+table.pretty tbody tr:nth-child(even){background:#FFFBEB}
+table.pretty tbody tr:hover{background:#FFF3C4}
+tr.totalrow td{border-top:4px solid #E31B23;color:#12315F;font-weight:900;background:#FFF6D6}
+tr.tgroup td{background:#FFF1B8!important;color:#12315F;font-weight:900;border-top:2px solid #E31B23}
+
+/* buttons + inputs */
+.btn-primary{background:#E31B23;border-radius:999px;box-shadow:0 5px 0 #A81219;text-transform:uppercase;letter-spacing:.04em;font-weight:900}
+.btn-primary:hover{background:#0052A5;box-shadow:0 5px 0 #00305F}
+.btn-ghost{background:#fff;border:3px solid #0052A5;color:#0052A5;border-radius:999px;font-weight:900}
+.quickbtn{background:#fff;border:3px solid #FFC72C;color:#8A5A00;border-radius:999px;font-weight:900}
+.quickbtn:hover{background:#FFF1B8}
+input,select{background:#fff;border:3px solid #12315F;border-radius:16px;font-weight:700}
+input:focus,select:focus{outline:4px solid #FFC72C;outline-offset:1px;border-color:#0052A5}
+input.locked{background:#FFF1B8;border-color:#FFC72C}
+
+/* statement of account cards */
+.soa{border:4px solid #E31B23;border-radius:26px;box-shadow:0 7px 0 rgba(150,100,0,.22);background:#fff}
+.soa:nth-child(even){border-color:#0052A5}
+.soa-head{background:#FFF6D6}
+.avatar{background:#FFC72C;color:#12315F;border:3px solid #12315F}
+.soa-name{color:#12315F;font-weight:900}
+.soa-cmp{background:#FFF6D6;border:2px dashed #FFC72C;border-radius:18px}
+
+/* payment buttons */
+.payset{border-radius:16px;border-width:3px}
+.payset.unpaid{background:#FFE3E3;border-color:#E31B23;color:#A81219}
+.payset.partial{background:#FFF1B8;border-color:#FFC72C;color:#8A5A00}
+.payset.paid{background:#E6F7EA;border-color:#1E7F3C;color:#1E7F3C}
+.delbtn{border-radius:14px;border:3px solid #E31B23;background:#fff;color:#E31B23}
+.delbtn:hover{background:#E31B23;color:#fff}
+
+/* modal */
+.modal-card{border:5px solid #E31B23;border-radius:28px;box-shadow:0 12px 0 rgba(150,100,0,.28)}
+.modal-head h3{color:#12315F}
+.modal-x{background:#E31B23;color:#fff}
+.payresult{background:#FFF6D6;border:2px solid #FFC72C;border-radius:16px}
+
+/* misc */
+.hint{color:#5B4A12;font-weight:700}
+.sub{color:#4A3B10}
+.page-head h1{text-transform:uppercase;letter-spacing:.01em;font-size:1.5rem}
+.toast{background:#12315F;border-radius:999px;font-weight:900}
+.site-footer{background:#E31B23;color:#fff;border-top:5px solid #B3141B}
+.site-footer a{color:#FFC72C}
+.flogo{background:#fff;border-radius:999px;padding:3px 6px}
