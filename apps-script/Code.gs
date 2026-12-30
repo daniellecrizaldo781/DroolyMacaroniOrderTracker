@@ -180,9 +180,15 @@ function repairSheet(o){
     if(C.total > 0 && !sheet.getRange(r, C.total).getFormula()){
       sheet.getRange(r, C.total).setFormula('=IF(' + colLetter(C.price) + r + '="","",' + colLetter(C.price) + r + '*' + colLetter(C.qty) + r + ')');
     }
-    if(C.paid > 0 && !isCheckbox(sheet.getRange(r, C.paid))){
-      checkbox(sheet.getRange(r, C.paid));
-      fixedCheck++;
+    if(C.paid > 0){
+      // normalise the whole column: text "TRUE"/"FALSE" -> real checkbox + boolean
+      var pr = sheet.getRange(r, C.paid);
+      var pv = pr.getValue();
+      var wantBool = isChecked(pv);
+      if(!isCheckbox(pr) || typeof pv !== "boolean"){
+        setPaid(sheet, r, C.paid, wantBool);
+        fixedCheck++;
+      }
     }
   }
   SpreadsheetApp.flush();
