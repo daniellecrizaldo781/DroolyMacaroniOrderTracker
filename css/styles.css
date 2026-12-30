@@ -86,7 +86,7 @@ tr.totalrow td{font-weight:800;border-top:2px solid var(--cheese-deep);border-bo
 .soa-body{padding:6px 18px 14px}
 
 /* form */
-.formcard{max-width:760px}
+.formcard{max-width:100%;width:100%}
 .frow{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px}
 .frow label{flex:1 1 160px;display:flex;flex-direction:column;gap:5px;font-weight:700;font-size:.85rem;color:var(--ink-soft)}
 .frow label.check{flex-direction:row;align-items:center;gap:8px;font-size:.95rem;color:var(--ink);align-self:flex-end;padding-bottom:8px}
@@ -192,3 +192,10 @@ td.ind{padding-left:22px !important}
 .soa-money .m.rem .v{color:var(--tomato-deep)}
 .soa-cmp{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 18px 12px;padding:10px 14px;background:var(--cream);border-radius:var(--radius-sm)}
 .soa-cmp input{width:120px}
+
+/* Add an Order fills the whole row on the overview */
+.formcard{max-width:100%!important;width:100%}
+.formcard .frow{gap:18px}
+.formcard .frow label{flex:1 1 220px}
+.formcard .frow label.wide{flex:1 1 100%}
+.formcard .total-preview{margin-top:4px}
