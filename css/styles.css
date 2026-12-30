@@ -119,3 +119,26 @@ input:focus,select:focus{outline:3px solid var(--tomato);outline-offset:2px}
 .muted{color:var(--ink-soft);font-style:italic}
 td.tabcell{font-size:.78rem;color:var(--ink-soft);white-space:nowrap}
 select.search{min-width:190px}
+
+/* chips (customer selector) */
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 16px}
+.chip{border:2px solid var(--cheese-deep);background:var(--paper);color:var(--brown);font-weight:700;font-size:.85rem;
+  padding:7px 14px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:all .15s ease}
+.chip:hover{background:var(--cream-2);transform:translateY(-1px)}
+.chip.active{background:var(--cheese-deep);color:#fff;border-color:var(--cheese-deep)}
+.chip .c{font-weight:700;font-size:.75rem;opacity:.8}
+.chip.active .c{opacity:.95}
+/* locked price */
+input.locked{background:var(--cream-2);color:var(--ink-soft);cursor:not-allowed;font-weight:700}
+/* per-row controls */
+.paidbox{width:20px;height:20px;accent-color:var(--cheese-deep);cursor:pointer}
+.modesel{padding:5px 8px;font-size:.85rem;border-radius:8px;border:2px solid var(--cream-2);background:var(--paper)}
+.paidbox.saving,.modesel.saving{opacity:.5}
+/* hint + toast */
+.hint{color:var(--ink-soft);font-size:.88rem;margin:-6px 0 12px}
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--brown);color:#fff;
+  font-weight:700;font-size:.9rem;padding:11px 22px;border-radius:999px;box-shadow:var(--shadow-md);
+  opacity:0;pointer-events:none;transition:all .22s ease;z-index:60}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.err{background:#C0392B}
+.formcard h3{margin-bottom:14px}

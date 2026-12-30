@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Drooly Macaroni · Order Tracker</title>
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="css/styles.css?v=20261230c">
+<link rel="stylesheet" href="css/styles.css?v=20261231a">
 </head>
 <body>
 <header class="site-header">
@@ -18,18 +18,16 @@
       <button class="tab active" data-view="overview">Overview</button>
       <button class="tab" data-view="orders">Orders</button>
       <button class="tab" data-view="accounts">Statement of Account</button>
-      <button class="tab" data-view="add">+ Add Order</button>
     </nav>
   </div>
 </header>
 
 <main class="container">
 
-<!-- ============ OVERVIEW ============ -->
+<!-- ============ OVERVIEW (chips + KPIs + Add Order) ============ -->
 <section id="view-overview" class="view">
   <div class="page-head">
     <h1>Order Overview</h1>
-    <span class="sub" id="ovUpdated"></span>
   </div>
 
   <div class="scope pills">
@@ -40,58 +38,8 @@
 
   <div class="kpi-grid" id="ovKpis"></div>
 
-  <div class="grid2">
-    <div class="card">
-      <h3>Orders per <span id="ovUnitLabel">month</span></h3>
-      <div class="bars" id="ovOrdersChart"></div>
-    </div>
-    <div class="card">
-      <h3>Sales per <span id="ovSalesUnitLabel">month</span></h3>
-      <div class="bars" id="ovSalesChart"></div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h3>Top customers — this <span id="ovTopLabel">month</span></h3>
-    <div id="ovTop" class="tblwrap"></div>
-  </div>
-</section>
-
-<!-- ============ ORDERS ============ -->
-<section id="view-orders" class="view hidden">
-  <div class="page-head">
-    <h1>All Orders</h1>
-    <div class="head-controls">
-      <input id="ordSearch" class="search" type="search" placeholder="Search customer or product…">
-      <select id="ordTab" class="search"></select>
-    </div>
-  </div>
-  <div class="card">
-    <div class="tblwrap">
-      <table class="pretty" id="ordTable">
-        <thead>
-          <tr><th>Date</th><th>Sheet tab</th><th>Customer</th><th>Product</th><th class="n">Price</th><th class="n">Qty</th><th class="n">Total Cost</th><th>Status</th><th>Mode</th></tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </div>
-</section>
-
-<!-- ============ STATEMENT OF ACCOUNT ============ -->
-<section id="view-accounts" class="view hidden">
-  <div class="page-head">
-    <h1>Statement of Account</h1>
-    <span class="sub">Per-customer balance — unpaid orders are your receivables.</span>
-  </div>
-  <div class="kpi-grid" id="soaKpis"></div>
-  <div id="soaList"></div>
-</section>
-
-<!-- ============ ADD ORDER ============ -->
-<section id="view-add" class="view hidden">
-  <div class="page-head"><h1>Add an Order</h1></div>
   <div class="card formcard">
+    <h3>Add an Order</h3>
     <form id="addForm">
       <div class="frow">
         <label>Date <input type="date" id="fDate" required></label>
@@ -108,8 +56,8 @@
         <label>Quantity <input type="number" id="fQty" step="1" min="1" value="1" required></label>
       </div>
       <div class="frow">
-        <label>Price (₱) <input type="number" id="fPrice" step="0.01" min="0" required>
-          <span class="fnote" id="fPriceNote"></span>
+        <label>Price (₱) <input type="number" id="fPrice" step="0.01" min="0" readonly class="locked" required>
+          <span class="fnote" id="fPriceNote">fixed reseller price</span>
         </label>
         <label>Mode of Payment <select id="fMode"></select></label>
         <label class="check"><input type="checkbox" id="fPaid"> Paid</label>
@@ -121,6 +69,39 @@
   </div>
 </section>
 
+<!-- ============ ORDERS ============ -->
+<section id="view-orders" class="view hidden">
+  <div class="page-head">
+    <h1>All Orders</h1>
+    <div class="head-controls">
+      <input id="ordSearch" class="search" type="search" placeholder="Search customer or product…">
+      <select id="ordTab" class="search"></select>
+    </div>
+  </div>
+  <p class="hint">Tick <b>Paid</b> or change <b>Mode</b> right here — it saves to your spreadsheet immediately.</p>
+  <div class="card">
+    <div class="tblwrap">
+      <table class="pretty" id="ordTable">
+        <thead>
+          <tr><th>Date</th><th>Sheet tab</th><th>Customer</th><th>Product</th><th class="n">Price</th><th class="n">Qty</th><th class="n">Total Cost</th><th>Paid</th><th>Mode of Payment</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ STATEMENT OF ACCOUNT ============ -->
+<section id="view-accounts" class="view hidden">
+  <div class="page-head">
+    <h1>Statement of Account</h1>
+    <span class="sub">Unpaid orders are your receivables.</span>
+  </div>
+  <div class="kpi-grid" id="soaKpis"></div>
+  <div class="chips" id="soaChips"></div>
+  <div id="soaList"></div>
+</section>
+
 </main>
 
 <footer class="site-footer">
@@ -130,7 +111,7 @@
   </div>
 </footer>
 
-<script src="data/orders.js?v=20261230c"></script>
-<script src="app.js?v=20261230c"></script>
+<script src="data/orders.js?v=20261231a"></script>
+<script src="app.js?v=20261231a"></script>
 </body>
 </html>

@@ -175,7 +175,7 @@ def main():
             if mode.strip().lower() in ("delivery", "pick up", "pickup", "pick-up"):
                 fulfill, mode = mode, ""
             orders.append({
-                "date": date, "customer": cust, "product": prod,
+                "row": rn, "date": date, "customer": cust, "product": prod,
                 "price": round(price, 2), "qty": qty, "total": round(total, 2),
                 "paid": to_bool(d.get(hm["paid"])) if "paid" in hm else False,
                 "mode": mode, "fulfillment": fulfill,
